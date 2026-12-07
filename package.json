@@ -1,0 +1,26 @@
+{
+  "name": "api-universe",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "description": "API Universe: Zero-to-Mastery Interactive API Engineering Laboratory",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm --workspace=@api-universe/api run dev",
+    "dev:web": "npm --workspace=@api-universe/web run dev",
+    "build": "npm --workspace=@api-universe/design-tokens run build && npm --workspace=@api-universe/curriculum run build && npm --workspace=@api-universe/api run build && npm --workspace=@api-universe/web run build",
+    "test": "npm --workspace=@api-universe/curriculum test && npm --workspace=@api-universe/api test",
+    "test:e2e": "npm --workspace=@api-universe/web run test:e2e",
+    "typecheck": "npm --workspace=@api-universe/design-tokens run typecheck && npm --workspace=@api-universe/curriculum run typecheck && npm --workspace=@api-universe/api run typecheck && npm --workspace=@api-universe/web run typecheck"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

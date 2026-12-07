@@ -1,0 +1,140 @@
+:root {
+  /* Raw Palette (Designed to Scale Foundation) */
+  --raw-color-1: #1D1B18;
+  --raw-color-2: #7D241D;
+  --raw-color-3: #5F584F;
+  --raw-color-4: #6F6961;
+  --raw-color-5: #2F8A43;
+  --raw-color-6: #8B847A;
+  --raw-color-7: #8F877C;
+  --raw-color-8: #8F887E;
+  --raw-color-9: #B6AC9F;
+  --raw-color-17: #CFE3B2;
+  --raw-color-18: #F8D5CF;
+  --raw-color-19: #E7DDF5;
+  --raw-color-20: #EBE3F1;
+  --raw-color-21: #F6E6C9;
+  --raw-color-22: #F1E8DB;
+  --raw-color-23: #DFF0DE;
+  --raw-color-24: #F4EBE0;
+  --raw-color-25: #F7EFE4;
+  --raw-color-26: #F8F0E6;
+  --raw-color-27: #F9F2E8;
+
+  /* Semantic Aliases */
+  --color-background-primary: var(--raw-color-25);
+  --color-background-secondary: var(--raw-color-26);
+  --color-background-alternate: var(--raw-color-27);
+
+  --color-surface-positive: var(--raw-color-17);
+  --color-surface-warning: var(--raw-color-18);
+  --color-surface-database: var(--raw-color-19);
+  --color-surface-supporting: var(--raw-color-20);
+  --color-surface-processing: var(--raw-color-21);
+  --color-surface-neutral: var(--raw-color-22);
+  --color-surface-success: var(--raw-color-23);
+  --color-surface-code: var(--raw-color-24);
+
+  --color-text-primary: var(--raw-color-1);
+  --color-text-danger: var(--raw-color-2);
+  --color-text-secondary: var(--raw-color-4);
+  --color-text-muted: var(--raw-color-6);
+  --color-text-subtle: var(--raw-color-8);
+
+  --color-border-strong: var(--raw-color-3);
+  --color-border-default: var(--raw-color-7);
+  --color-border-subtle: var(--raw-color-9);
+
+  --color-status-success: var(--raw-color-5);
+  --color-status-error: var(--raw-color-2);
+
+  /* Typography */
+  --font-editorial: "Times New Roman", Times, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Reference Scale */
+  --ref-text-xs: 9px;
+  --ref-text-sm: 10px;
+  --ref-text-base: 12px;
+  --ref-text-lg: 13px;
+  --ref-text-xl: 16px;
+  --ref-text-2xl: 19px;
+  --ref-text-3xl: 30px;
+
+  /* Accessible Educational Scale */
+  --text-caption: 0.75rem;
+  --text-label: 0.8125rem;
+  --text-body: 1rem;
+  --text-body-lg: 1.125rem;
+  --text-heading-sm: 1.1875rem;
+  --text-heading-md: 1.5rem;
+  --text-heading-lg: 1.875rem;
+  --text-heading-xl: 2.25rem;
+
+  /* Spacing (4px grid + extracted diagram values) */
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-13: 13px;
+  --space-14: 14px;
+  --space-15: 15px;
+  --space-16: 16px;
+  --space-17: 18px;
+  --space-18: 24px;
+  --space-19: 112px;
+  --space-20: 325px;
+  --space-touch: 44px;
+
+  /* Shapes */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 5px;
+  --radius-xl: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-13: 13px;
+  --radius-14: 14px;
+  --radius-circle: 50%;
+
+  /* Elevation */
+  --shadow-sm: rgba(29, 27, 24, 0.35) 1.5px 2px 0px 0px;
+  --shadow-md: rgba(255, 255, 255, 0.6) 0px 1px 0px 0px inset, rgb(52, 48, 43) 0px 1.5px 0px 0px;
+  --shadow-lg: rgb(29, 27, 24) 1px 1.5px 0px 0px;
+  --shadow-xl: rgba(255, 255, 255, 0.7) 0px 1px 0px 0px inset, rgba(80, 60, 35, 0.08) 0px 1px 0px 0px;
+  --shadow-5: rgb(52, 48, 43) 0px 1.5px 0px 0px;
+  --shadow-6: rgba(255, 255, 255, 0.55) 0px 1px 0px 0px inset, rgb(29, 27, 24) 1.5px 2.5px 0px 0px;
+  --shadow-7: rgba(255, 255, 255, 0.65) 0px 1px 0px 0px inset, rgba(80, 60, 35, 0.06) 0px 1px 0px 0px, rgba(80, 60, 35, 0.35) 0px 10px 22px -16px;
+  --shadow-8: rgba(80, 60, 35, 0.08) 0px 1px 0px 0px;
+  --shadow-9: rgba(255, 255, 255, 0.8) 0px 1px 0px 0px inset, rgba(80, 60, 35, 0.05) 0px 1px 0px 0px, rgba(80, 60, 35, 0.45) 0px 18px 40px -30px;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-standard: 250ms;
+  --duration-complex: 360ms;
+  --duration-deliberate: 450ms;
+  --duration-progress: 700ms;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-guide: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-progress: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-standard: 0ms;
+    --duration-complex: 0ms;
+    --duration-deliberate: 0ms;
+    --duration-progress: 0ms;
+  }
+}

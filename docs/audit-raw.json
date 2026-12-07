@@ -1,0 +1,150 @@
+{
+  "timestamp": "2026-12-07T13:26:32.275Z",
+  "refAudit": {
+    "url": "https://designed-to-scale.vercel.app/",
+    "title": "How a Request Travels · System Design",
+    "headings": [
+      "How a Request Travels",
+      "Users say the shop feels slow"
+    ],
+    "buttons": [
+      "System Design",
+      "Learn",
+      "Practice",
+      "Design Lab",
+      "Cheatsheets",
+      "Search lessons & concepts…\n        Ctrl K",
+      "EN",
+      "EnglishEnglish",
+      "ES\n                EspañolSpanish",
+      "PT\n                PortuguêsPortuguese",
+      "FR\n                FrançaisFrench",
+      "IT\n                ItalianoItalian",
+      "DE\n                DeutschGerman",
+      "NL\n                NederlandsDutch",
+      "PL\n                PolskiPolish",
+      "TR\n                TürkçeTurkish",
+      "ID\n                Bahasa IndonesiaIndonesian",
+      "VI\n                Tiếng ViệtVietnamese",
+      "EL\n                ΕλληνικάGreek",
+      "UA\n                УкраїнськаUkrainian",
+      "RU\n                РусскийRussian",
+      "简\n                简体中文Chinese (Simplified)",
+      "繁\n                繁體中文Chinese (Traditional)",
+      "JA\n                日本語Japanese",
+      "KO\n                한국어Korean",
+      "HI\n                हिन्दीHindi",
+      "AR\n                العربيةArabic",
+      "HE\n                עבריתHebrew",
+      "designed by@DilumSanjaya",
+      "Learn",
+      "Practice",
+      "Design Lab",
+      "Cheatsheets",
+      "01. Foundations\n          0/3",
+      "How a Request Travels",
+      "Latency & Throughput",
+      "Napkin Math",
+      "02. Scaling\n          0/5",
+      "Vertical vs Horizontal",
+      "Load Balancing"
+    ],
+    "stepsObserved": [
+      {
+        "action": "Clicked first Next/Start",
+        "changed": false,
+        "afterPreview": "System Design\nLearn\nPractice\nDesign Lab\nCheatsheets\nSearch lessons & concepts…\nCtrl K\nEN\ndesigned by\n@DilumSanjaya\nCourse\n40 lessons\n01. Foundations\n0/3\nHow a Request Travels\nLatency & Throughput\nNapk"
+      }
+    ],
+    "errors": []
+  },
+  "localAudit": [
+    {
+      "route": "/",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done 12 Levels · 120 Modules · 240+ Exercises · 12 Capstones Educational Backend (http://localhost:4000): ON"
+    },
+    {
+      "route": "/modules/introduction-to-apis",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done Level 1: Internet, Networking and API Foundations Module 1/120 beginner Bookmark Introduction to APIs —"
+    },
+    {
+      "route": "/modules/how-the-internet-works",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done Level 1: Internet, Networking and API Foundations Module 2/120 beginner Bookmark How the internet works"
+    },
+    {
+      "route": "/3d-world",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 1,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done Microscopic 3D API World (7 Zoomable Architectural Layers) Click any 3D node or layer button to zoom f"
+    },
+    {
+      "route": "/playground",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done Real Interactive API Playground Execute real HTTP requests against the educational backend. Measure re"
+    },
+    {
+      "route": "/database-explorer",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done Live Database Explorer (SQLite (node:sqlite)) Inspect real rows mutated by your API Playground and Les"
+    },
+    {
+      "route": "/labs/grpc",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [
+        "GET http://localhost:3000/_next/static/webpack/webpack.8cde49d18078e5f4.hot-update.js"
+      ],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done gRPC & Protocol Buffers Laboratory Inspect the inventory.proto contract, invoke Connect-compatible una"
+    },
+    {
+      "route": "/coding-lab",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [
+        "GET http://localhost:3000/_next/static/webpack/webpack.c7795c99078d86b4.hot-update.js"
+      ],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done Isolated Coding Laboratory Practice JavaScript/TypeScript API logic inside an isolated node:vm runner "
+    },
+    {
+      "route": "/architecture-builder",
+      "status": "loaded",
+      "hasOverflow": false,
+      "canvasCount": 0,
+      "consoleErrors": [],
+      "failedRequests": [
+        "GET http://localhost:3000/_next/static/webpack/webpack.6613df2f9dc4c997.hot-update.js"
+      ],
+      "preview": "Skip to content Directory API Universe 120 Modules API Playground 0/120 Done API Architecture Builder & Deterministic Simulator Select from 20 infrastructure components, tune traf"
+    }
+  ]
+}

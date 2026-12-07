@@ -1,0 +1,6 @@
+# Design System & Backend Deployment & Security & Performance Summary
+
+- **Design System (`@api-universe/design-tokens` & `docs/design-system-api-universe/SKILL.md`):** Designed-to-Scale warm paper palette (`#F7EFE4`..`#F9F2E8`, `#1D1B18` ink, semantic surfaces `#CFE3B2`, `#F8D5CF`, `#E7DDF5`, `#EBE3F1`, `#F6E6C9`, `#F1E8DB`, `#DFF0DE`, `#F4EBE0`), `Times New Roman` + `JetBrains Mono`, 4px grid, accessible `rem` reading scale, and `prefers-reduced-motion`.
+- **Production Backend Connectivity (`apps/web/src/app/api/[...slug]/route.ts`, `/graphql`, `/.well-known/openid-configuration`):** Same-origin Next.js Route Handlers eliminate `localhost:4000` dependencies in production (`https://api-universe-eight.vercel.app/`). Persistent `ws` WebSocket + `node:sqlite` remain available in `apps/api` for local/container deployments.
+- **Security Audit:** Removed unsafe `node:vm` server execution (`403`), enforced SSRF allowlist blocking `169.254.169.254` (`403`), and moved JS/TS practice to a browser-isolated Web Worker (`500ms` timeout).
+- **Performance:** Three.js is dynamically imported only on `/3d-world` (`1.66 kB` route chunk); homepage First Load JS `224 kB`, shared `103 kB`. Core Web Vitals (LCP/INP/CLS) were not separately benchmarked via Lighthouse in this session.
