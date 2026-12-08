@@ -8,6 +8,7 @@ import type { ExecutedResponse } from '@/lib/api';
 import { useLearner } from './LearnerProvider';
 import { IsometricScene, type IsoSceneEdge, type IsoSceneNode, type IsoTransferAnimation } from './isometric/IsometricScene';
 import type { IsometricNodeKind } from './isometric/IsometricIcons';
+import { resolveStaggeredLayout } from './isometric/DiagramLayoutEngine';
 import type { WorldPoint } from './isometric/projection';
 
 interface VisualizationEngineProps {
@@ -143,7 +144,7 @@ export function VisualizationEngine({
   }, [playing, activeIndex, speed, steps.length, reduced]);
 
   // Build scene nodes, edges, camera bounds, and optional server cutaway
-  const { isoNodes, isoEdges, activeNodeIds, activeEdgeIds, completedEdgeIds, failedNodeIds, transfers, cameraPoints, serverInset, inspectorData } = useMemo(() => {
+  const { isoNodes, isoEdges, activeNodeIds, activeEdgeIds, completedEdgeIds, failedNodeIds, transfers, cameraPoints, cameraBoundsNodes, serverInset, inspectorData } = useMemo(() => {
     const reqHeaders: Record<string, string> = {
       Host: 'api.example.local',
       Accept: 'application/json',
@@ -262,6 +263,7 @@ export function VisualizationEngine({
           { x: serverWx, y: serverWy, z: 0.5 },
           elbow,
         ] as WorldPoint[],
+        cameraBoundsNodes: nodes,
         serverInset: {
           title: 'Inside API Server',
           stages: insetStages,
@@ -277,20 +279,30 @@ export function VisualizationEngine({
       };
     }
 
-    // Multi-actor / Protocol-specific scenes: pre-compute full actor list for stable camera
+    // Multi-actor / Protocol-specific scenes: pre-compute collision-free layout across all actors
     const allActors: string[] = [];
+    const maxSublabelByActor = new Map<string, string>();
     for (const s of steps) {
       if (!allActors.includes(s.actor)) allActors.push(s.actor);
       if (!allActors.includes(s.target)) allActors.push(s.target);
+      if (s.operation) {
+        const prev = maxSublabelByActor.get(s.target) ?? '';
+        if (s.operation.length > prev.length) maxSublabelByActor.set(s.target, s.operation);
+      }
     }
 
-    const ANCHORS: Array<[number, number]> = [
-      [-2.4, 1.0],
-      [-0.3, -1.5],
-      [1.0, 1.0],
-      [3.0, -1.3],
-      [4.0, 1.0],
-    ];
+    const laidOutAllNodes: IsoSceneNode[] = resolveStaggeredLayout(
+      allActors.map((actor) => ({
+        id: actor,
+        kind: inferNodeKind(actor),
+        wx: 0,
+        wy: 0,
+        label: actor,
+        sublabel: maxSublabelByActor.get(actor),
+      })),
+      34
+    );
+    const layoutMap = new Map(laidOutAllNodes.map((n) => [n.id, n]));
 
     const actorOrder: string[] = [];
     const edgeList: IsoSceneEdge[] = [];
@@ -328,21 +340,15 @@ export function VisualizationEngine({
     }
 
     const nodes: IsoSceneNode[] = actorOrder.map((actor) => {
-      const idx = allActors.indexOf(actor);
-      const [wx, wy] = ANCHORS[idx] ?? [Number((idx * 2.1 - 2.4).toFixed(2)), idx % 2 === 0 ? 1.0 : -1.4];
+      const pos = layoutMap.get(actor);
       return {
         id: actor,
         kind: inferNodeKind(actor),
-        wx,
-        wy,
+        wx: pos?.wx ?? 0,
+        wy: pos?.wy ?? 0,
         label: actor,
         sublabel: actor === currentStep?.target ? currentStep.operation : undefined,
       };
-    });
-
-    const camPts: WorldPoint[] = allActors.map((_, idx) => {
-      const [wx, wy] = ANCHORS[idx] ?? [Number((idx * 2.1 - 2.4).toFixed(2)), idx % 2 === 0 ? 1.0 : -1.4];
-      return { x: wx, y: wy, z: 0.5 };
     });
 
     const currEid = currentStep ? `${currentStep.actor}__${currentStep.target}` : '';
@@ -366,7 +372,8 @@ export function VisualizationEngine({
       completedEdgeIds: doneEdges,
       failedNodeIds: currentStep?.stateSurface === 'warning' ? [currentStep.target] : [],
       transfers: tr,
-      cameraPoints: camPts,
+      cameraPoints: laidOutAllNodes.map((n) => ({ x: n.wx, y: n.wy, z: 0.5 })),
+      cameraBoundsNodes: laidOutAllNodes,
       serverInset: undefined,
       inspectorData: {
         requestLine: currentStep?.inputPayload ?? `${simMethod} ${presetPath}`,
@@ -479,6 +486,7 @@ export function VisualizationEngine({
           failedNodeIds={failedNodeIds}
           transfers={transfers}
           cameraPoints={cameraPoints}
+          cameraBoundsNodes={cameraBoundsNodes}
           serverInset={serverInset}
           reducedMotion={reduced}
           replayKey={replayPulse}

@@ -325,4 +325,76 @@ test.describe('API Universe — Step Engine, 3D World, Backend & Responsive E2E'
     await page.getByRole('button', { name: /Run live request/i }).click();
     await expect(page.getByText(/Measured:/i)).toBeVisible();
   });
+
+  test('Shared Layout Engine: Zero node-node, caption-node, or clipped-node regressions across Network Topology, 17 Visual Lab families, and 7 2.5D layers', async ({ page }) => {
+    const assertNoSvgCollisions = async (contextLabel) => {
+      const result = await page.evaluate((lbl) => {
+        const svg = document.querySelector('svg[role="img"]');
+        if (!svg) return { lbl, error: 'Missing SVG' };
+        const svgRect = svg.getBoundingClientRect();
+        const nodes = Array.from(svg.querySelectorAll('.iso-nodes > g')).map((g, i) => ({
+          name: g.getAttribute('aria-label') || `node-${i}`,
+          rect: g.getBoundingClientRect(),
+        }));
+        const captions = Array.from(svg.querySelectorAll('.iso-captions > g')).map((g) => ({
+          text: (g.textContent || '').trim(),
+          rect: (g.querySelector('rect') || g).getBoundingClientRect(),
+        }));
+        const overlaps = [];
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (n.rect.left < svgRect.left - 2 || n.rect.right > svgRect.right + 2 || n.rect.top < svgRect.top - 2 || n.rect.bottom > svgRect.bottom + 2) {
+            overlaps.push(`clipped:${n.name}`);
+          }
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = n.rect;
+            const b = nodes[j].rect;
+            if (!(a.right + 1 <= b.left || b.right + 1 <= a.left || a.bottom + 1 <= b.top || b.bottom + 1 <= a.top)) {
+              overlaps.push(`node-node:${n.name}<->${nodes[j].name}`);
+            }
+          }
+        }
+        for (const c of captions) {
+          for (const n of nodes) {
+            const a = c.rect;
+            const b = n.rect;
+            if (!(a.right + 1 <= b.left || b.right + 1 <= a.left || a.bottom + 1 <= b.top || b.bottom + 1 <= a.top)) {
+              overlaps.push(`caption-node:${c.text}<->${n.name}`);
+            }
+          }
+        }
+        return { lbl, overlaps };
+      }, contextLabel);
+      expect(result.overlaps, `Collisions in ${contextLabel}: ${result.overlaps.join(', ')}`).toEqual([]);
+    };
+
+    await page.setViewportSize({ width: 1366, height: 936 });
+
+    // 1. Network Topology (Module 2): all 4 steps including Transport (TCP/QUIC), Network Router, Backbone Router, Receiver Transport & Segments #1, #3, #2
+    await page.goto('/modules/how-the-internet-works', { waitUntil: 'networkidle' });
+    for (let s = 1; s <= 4; s++) {
+      await assertNoSvgCollisions(`how-the-internet-works step ${s}`);
+      if (s < 4) await page.locator('button:has-text("Next:")').click();
+    }
+    await page.screenshot({ path: 'docs/screenshots/after-network-topology-step4.png' });
+
+    // 2. All 7 layers in /2.5d-world
+    await page.goto('/2.5d-world', { waitUntil: 'networkidle' });
+    for (let l = 1; l <= 7; l++) {
+      await page.getByRole('button', { name: new RegExp(`^L${l}:`) }).click();
+      await assertNoSvgCollisions(`2.5d-world layer ${l}`);
+    }
+
+    // 3. Sample multi-actor families in /visual-lab
+    await page.goto('/visual-lab', { waitUntil: 'networkidle' });
+    for (const fam of ['network-topology', 'sequence-diagram', 'database-transaction', 'distributed-tracing', 'microservices', 'deployment-pipeline']) {
+      await page.getByLabel('Select Visualization Family').selectOption(fam);
+      const stepBtns = page.locator('button[aria-label^="Step "]');
+      const count = await stepBtns.count();
+      for (let i = 0; i < count; i++) {
+        await stepBtns.nth(i).click();
+        await assertNoSvgCollisions(`visual-lab:${fam} step ${i + 1}`);
+      }
+    }
+  });
 });

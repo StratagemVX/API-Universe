@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { buildIsoConnectionPath, computeSceneViewBox, isoProject, type WorldPoint } from './projection';
+import { buildIsoConnectionPath, isoProject, type WorldPoint } from './projection';
 import { getNodePortWorld, IsometricNode, type IsometricNodeKind } from './IsometricIcons';
+import {
+  computeBoundsViewBox,
+  computeNodeScreenBounds,
+  resolveEdgeCaptionPositions,
+  resolveStaggeredLayout,
+} from './DiagramLayoutEngine';
 
 export interface IsoSceneNode {
   id: string;
@@ -61,6 +67,7 @@ interface IsometricSceneProps {
   stageDescription?: string;
   stageHeight?: string;
   cameraPoints?: WorldPoint[];
+  cameraBoundsNodes?: IsoSceneNode[];
   serverInset?: {
     title: string;
     stages: Array<{ id: string; label: string; active?: boolean; detail?: string }>;
@@ -90,6 +97,7 @@ export function IsometricScene({
   stageDescription = 'Interactive 2.5D architectural diagram showing devices, ports, routes, and animated request/response traffic.',
   stageHeight = 'clamp(430px, 58vh, 660px)',
   cameraPoints,
+  cameraBoundsNodes,
   serverInset,
   hudOverlay,
   bottomRightOverlay,
@@ -109,16 +117,36 @@ export function IsometricScene({
     [nodes]
   );
 
-  const viewBox = useMemo(() => {
-    const pts: WorldPoint[] = [
-      ...(cameraPoints ?? []),
-      ...nodes.map((n) => ({ x: n.wx, y: n.wy, z: 0.5 })),
-    ];
-    for (const e of edges) {
-      if (e.elbowWorld) pts.push(e.elbowWorld);
+  const { nodeBoundsList, placedCaptions, viewBox } = useMemo(() => {
+    const activeBounds = nodes.map((n) => computeNodeScreenBounds(n));
+    const cameraBounds = (cameraBoundsNodes ?? []).map((n) => computeNodeScreenBounds(n));
+    const allBoundsForCamera = [...activeBounds, ...cameraBounds];
+
+    const rawCaptions: Array<{ edgeId: string; mid: { x: number; y: number }; text: string }> = [];
+    for (const edge of edges) {
+      if (!edge.caption) continue;
+      const from = nodeMap.get(edge.fromId);
+      const to = nodeMap.get(edge.toId);
+      if (!from || !to) continue;
+      const fromPort = edge.fromSide
+        ? getNodePortWorld(from.kind, from.wx, from.wy, edge.fromSide)
+        : { x: from.wx, y: from.wy, z: 0.16 };
+      const toPort = edge.toSide
+        ? getNodePortWorld(to.kind, to.wx, to.wy, edge.toSide)
+        : { x: to.wx, y: to.wy, z: 0.16 };
+      const { mid } = buildIsoConnectionPath(fromPort, toPort, edge.laneOffset ?? 0, edge.elbowWorld);
+      rawCaptions.push({ edgeId: edge.id, mid, text: edge.caption });
     }
-    return computeSceneViewBox(pts);
-  }, [nodes, edges, cameraPoints]);
+
+    const placed = resolveEdgeCaptionPositions(rawCaptions, activeBounds, 16);
+    const extraPts: WorldPoint[] = [...(cameraPoints ?? [])];
+    for (const e of edges) {
+      if (e.elbowWorld) extraPts.push(e.elbowWorld);
+    }
+
+    const vb = computeBoundsViewBox(allBoundsForCamera, extraPts, Array.from(placed.values()), 30);
+    return { nodeBoundsList: activeBounds, placedCaptions: placed, viewBox: vb };
+  }, [nodes, edges, nodeMap, cameraPoints, cameraBoundsNodes]);
 
   // Reset progress when step/replay/transfers change
   useEffect(() => {
@@ -205,7 +233,7 @@ export function IsometricScene({
   }, [transfers, reducedMotion, paused, replayKey, durationMs, loop]);
 
   if (zoomedSubsystem) {
-    const subNodes: IsoSceneNode[] =
+    const rawSubNodes: IsoSceneNode[] =
       zoomedSubsystem === 'server'
         ? [
             { id: 'listener', kind: 'gateway', wx: -2.2, wy: 0, label: 'Listener :443', sublabel: 'TLS + HTTP Parse' },
@@ -218,6 +246,9 @@ export function IsometricScene({
             { id: 'index', kind: 'cache', wx: 0, wy: 0, label: 'B-Tree Index Scan', sublabel: 'O(log N) Seek' },
             { id: 'tx', kind: 'database', wx: 1.8, wy: 0, label: 'ACID Commit', sublabel: 'Row Lock + WAL' },
           ];
+    const subNodes = resolveStaggeredLayout(rawSubNodes, 28);
+    const subBounds = subNodes.map((n) => computeNodeScreenBounds(n));
+    const subVb = computeBoundsViewBox(subBounds, [], [], 28);
     const subEdges: IsoSceneEdge[] = subNodes.slice(0, -1).map((n, i) => ({
       id: `sub-${i}`,
       fromId: n.id,
@@ -235,7 +266,7 @@ export function IsometricScene({
             ← Back to Architecture
           </button>
         </div>
-        <svg viewBox={computeSceneViewBox(subNodes.map((n) => ({ x: n.wx, y: n.wy })))} style={{ width: '100%', height: '300px', display: 'block' }}>
+        <svg viewBox={subVb} style={{ width: '100%', height: '340px', display: 'block' }}>
           {subEdges.map((e) => {
             const from = subNodes.find((n) => n.id === e.fromId)!;
             const to = subNodes.find((n) => n.id === e.toId)!;
@@ -448,20 +479,12 @@ export function IsometricScene({
           ))}
         </g>
 
-        {/* Unobstructed Edge Captions Layer (rendered above nodes so captions are never hidden) */}
+        {/* Unobstructed Edge Captions Layer (collision-resolved with leader lines) */}
         <g className="iso-captions" pointerEvents="none">
           {edges.map((edge) => {
             if (!edge.caption) return null;
-            const from = nodeMap.get(edge.fromId);
-            const to = nodeMap.get(edge.toId);
-            if (!from || !to) return null;
-            const fromPort = edge.fromSide
-              ? getNodePortWorld(from.kind, from.wx, from.wy, edge.fromSide)
-              : { x: from.wx, y: from.wy, z: 0.16 };
-            const toPort = edge.toSide
-              ? getNodePortWorld(to.kind, to.wx, to.wy, edge.toSide)
-              : { x: to.wx, y: to.wy, z: 0.16 };
-            const { mid } = buildIsoConnectionPath(fromPort, toPort, edge.laneOffset ?? 0, edge.elbowWorld);
+            const placed = placedCaptions.get(edge.id);
+            if (!placed) return null;
             const captionColor =
               edge.captionTone === 'warning'
                 ? '#7D241D'
@@ -474,34 +497,42 @@ export function IsometricScene({
                 : edge.captionTone === 'success'
                   ? '#DFF0DE'
                   : '#F9F2E8';
-            const w = Math.max(108, edge.caption.length * 7 + 24);
-            const yOff = edge.elbowWorld ? 14 : 12;
             return (
-              <g key={`cap-${edge.id}`} transform={`translate(${mid.x}, ${mid.y + yOff})`}>
-                {edge.elbowWorld && (
-                  <line x1="0" y1={-yOff + 6} x2="0" y2="0" stroke="#5F584F" strokeWidth="1" strokeDasharray="2 2" />
+              <g key={`cap-${edge.id}`}>
+                {placed.needsLeader && (
+                  <line
+                    x1={placed.midX}
+                    y1={placed.midY}
+                    x2={placed.x}
+                    y2={placed.y + (placed.y < placed.midY ? placed.height : 0)}
+                    stroke="#5F584F"
+                    strokeWidth="1.1"
+                    strokeDasharray="2.5 2.5"
+                  />
                 )}
-                <rect
-                  x={-w / 2}
-                  y="0"
-                  width={w}
-                  height="21"
-                  rx="5"
-                  fill={captionBg}
-                  stroke={edge.captionTone === 'warning' ? '#7D241D' : '#5F584F'}
-                  strokeWidth="1.15"
-                />
-                <text
-                  x="0"
-                  y="14"
-                  textAnchor="middle"
-                  fontFamily="JetBrains Mono, monospace"
-                  fontSize="10.5"
-                  fontWeight="700"
-                  fill={captionColor}
-                >
-                  {edge.caption}
-                </text>
+                <g transform={`translate(${placed.x}, ${placed.y})`}>
+                  <rect
+                    x={-placed.width / 2}
+                    y="0"
+                    width={placed.width}
+                    height={placed.height}
+                    rx="5"
+                    fill={captionBg}
+                    stroke={edge.captionTone === 'warning' ? '#7D241D' : '#5F584F'}
+                    strokeWidth="1.15"
+                  />
+                  <text
+                    x="0"
+                    y="14"
+                    textAnchor="middle"
+                    fontFamily="JetBrains Mono, monospace"
+                    fontSize="10.5"
+                    fontWeight="700"
+                    fill={captionColor}
+                  >
+                    {edge.caption}
+                  </text>
+                </g>
               </g>
             );
           })}

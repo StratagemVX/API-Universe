@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, SkipBack, SkipForward } from 'lucide-react';
 import { IsometricScene, type IsoSceneEdge, type IsoSceneNode, type IsoTransferAnimation } from './IsometricScene';
+import { resolveExistingCollisions } from './DiagramLayoutEngine';
 
 interface LayerDefinition {
   layer: number;
@@ -267,9 +268,9 @@ export function Microscopic25DWorld() {
       </div>
 
       {/* Spacious 2.5D Isometric Canvas + Contextual Inspector */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px', alignItems: 'start' }}>
+      <div className="viz-player-grid">
         <IsometricScene
-          nodes={current.nodes}
+          nodes={resolveExistingCollisions(current.nodes, 34)}
           edges={current.edges}
           activeNodeIds={current.activeNodeIds}
           activeEdgeIds={current.activeEdgeIds}
