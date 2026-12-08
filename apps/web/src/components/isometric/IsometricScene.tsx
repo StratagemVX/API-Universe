@@ -60,6 +60,11 @@ interface IsometricSceneProps {
   stageTitle?: string;
   stageDescription?: string;
   stageHeight?: string;
+  cameraPoints?: WorldPoint[];
+  serverInset?: {
+    title: string;
+    stages: Array<{ id: string; label: string; active?: boolean; detail?: string }>;
+  };
   hudOverlay?: React.ReactNode;
   bottomRightOverlay?: React.ReactNode;
   legendItems?: Array<{ kind: 'request' | 'response' | 'handshake' | 'slow' | 'queue'; label: string }>;
@@ -84,6 +89,8 @@ export function IsometricScene({
   stageTitle = 'Isometric API Architecture Diagram',
   stageDescription = 'Interactive 2.5D architectural diagram showing devices, ports, routes, and animated request/response traffic.',
   stageHeight = 'clamp(430px, 58vh, 660px)',
+  cameraPoints,
+  serverInset,
   hudOverlay,
   bottomRightOverlay,
   legendItems,
@@ -103,12 +110,15 @@ export function IsometricScene({
   );
 
   const viewBox = useMemo(() => {
-    const pts: WorldPoint[] = nodes.map((n) => ({ x: n.wx, y: n.wy, z: 0.5 }));
+    const pts: WorldPoint[] = [
+      ...(cameraPoints ?? []),
+      ...nodes.map((n) => ({ x: n.wx, y: n.wy, z: 0.5 })),
+    ];
     for (const e of edges) {
       if (e.elbowWorld) pts.push(e.elbowWorld);
     }
     return computeSceneViewBox(pts);
-  }, [nodes, edges]);
+  }, [nodes, edges, cameraPoints]);
 
   // Reset progress when step/replay/transfers change
   useEffect(() => {
@@ -240,11 +250,28 @@ export function IsometricScene({
     );
   }
 
+  const hasHandshake =
+    transfers.some((t) => t.markerKind === 'handshake') ||
+    edges.some((e) => e.direction === 'bidirectional');
+  const hasError =
+    transfers.some((t) => t.markerKind === 'error') ||
+    failedNodeIds.length > 0;
+
   const effectiveLegend = legendItems ?? [
-    { kind: 'request', label: 'Request' },
-    { kind: 'response', label: 'Response' },
-    { kind: 'handshake', label: 'Handshake' },
+    { kind: 'request' as const, label: 'Request' },
+    { kind: 'response' as const, label: 'Response' },
+    ...(hasHandshake ? [{ kind: 'handshake' as const, label: 'Handshake' }] : []),
+    ...(hasError ? [{ kind: 'slow' as const, label: 'Error / Fault' }] : []),
   ];
+
+  const zoomTargets = nodes.filter((n) => n.kind === 'server' || n.kind === 'database');
+  const interactiveTargets = onSelectNode ? nodes : zoomTargets;
+  const footerHint =
+    zoomTargets.length > 0
+      ? `Click ${zoomTargets.map((n) => n.label).slice(0, 2).join(' or ')} to inspect internal pipeline`
+      : interactiveTargets.length > 0
+        ? `Click ${interactiveTargets.map((n) => n.label).slice(0, 2).join(' or ')} to inspect`
+        : 'Follow the animated route and step controls';
 
   return (
     <div style={{ position: 'relative', background: '#F7EFE4', border: '1px solid #5F584F', borderRadius: '8px', overflow: 'hidden' }}>
@@ -261,7 +288,6 @@ export function IsometricScene({
         role="img"
         aria-label={stageTitle}
       >
-        <title>{stageTitle}</title>
         <desc>{stageDescription}</desc>
 
         <defs>
@@ -348,37 +374,12 @@ export function IsometricScene({
                   d={d}
                   fill="none"
                   stroke={isActive ? '#1D1B18' : isDone ? '#8F877C' : '#B6AC9F'}
-                  strokeWidth={isActive ? '1.9' : '1.6'}
+                  strokeWidth={isActive ? '2.1' : '1.6'}
                   strokeDasharray={isActive ? undefined : '5 4'}
                   strokeLinecap="round"
                   markerStart={startMarker}
                   markerEnd={endMarker}
                 />
-                {edge.caption && (
-                  <g transform={`translate(${mid.x}, ${mid.y + 16})`}>
-                    <rect
-                      x={-Math.max(46, edge.caption.length * 3.3 + 10)}
-                      y="0"
-                      width={Math.max(92, edge.caption.length * 6.6 + 20)}
-                      height="18"
-                      rx="4"
-                      fill={captionBg}
-                      stroke={edge.captionTone === 'warning' ? '#7D241D' : '#5F584F'}
-                      strokeWidth="1"
-                    />
-                    <text
-                      x="0"
-                      y="12"
-                      textAnchor="middle"
-                      fontFamily="JetBrains Mono, monospace"
-                      fontSize="9"
-                      fontWeight="700"
-                      fill={captionColor}
-                    >
-                      {edge.caption}
-                    </text>
-                  </g>
-                )}
               </g>
             );
           })}
@@ -446,7 +447,104 @@ export function IsometricScene({
             />
           ))}
         </g>
+
+        {/* Unobstructed Edge Captions Layer (rendered above nodes so captions are never hidden) */}
+        <g className="iso-captions" pointerEvents="none">
+          {edges.map((edge) => {
+            if (!edge.caption) return null;
+            const from = nodeMap.get(edge.fromId);
+            const to = nodeMap.get(edge.toId);
+            if (!from || !to) return null;
+            const fromPort = edge.fromSide
+              ? getNodePortWorld(from.kind, from.wx, from.wy, edge.fromSide)
+              : { x: from.wx, y: from.wy, z: 0.16 };
+            const toPort = edge.toSide
+              ? getNodePortWorld(to.kind, to.wx, to.wy, edge.toSide)
+              : { x: to.wx, y: to.wy, z: 0.16 };
+            const { mid } = buildIsoConnectionPath(fromPort, toPort, edge.laneOffset ?? 0, edge.elbowWorld);
+            const captionColor =
+              edge.captionTone === 'warning'
+                ? '#7D241D'
+                : edge.captionTone === 'success'
+                  ? '#1E5B2C'
+                  : '#1D1B18';
+            const captionBg =
+              edge.captionTone === 'warning'
+                ? '#F8D5CF'
+                : edge.captionTone === 'success'
+                  ? '#DFF0DE'
+                  : '#F9F2E8';
+            const w = Math.max(108, edge.caption.length * 7 + 24);
+            const yOff = edge.elbowWorld ? 14 : 12;
+            return (
+              <g key={`cap-${edge.id}`} transform={`translate(${mid.x}, ${mid.y + yOff})`}>
+                {edge.elbowWorld && (
+                  <line x1="0" y1={-yOff + 6} x2="0" y2="0" stroke="#5F584F" strokeWidth="1" strokeDasharray="2 2" />
+                )}
+                <rect
+                  x={-w / 2}
+                  y="0"
+                  width={w}
+                  height="21"
+                  rx="5"
+                  fill={captionBg}
+                  stroke={edge.captionTone === 'warning' ? '#7D241D' : '#5F584F'}
+                  strokeWidth="1.15"
+                />
+                <text
+                  x="0"
+                  y="14"
+                  textAnchor="middle"
+                  fontFamily="JetBrains Mono, monospace"
+                  fontSize="10.5"
+                  fontWeight="700"
+                  fill={captionColor}
+                >
+                  {edge.caption}
+                </text>
+              </g>
+            );
+          })}
+        </g>
       </svg>
+
+      {/* Server Internal Stages Cutaway / Inset */}
+      {serverInset && (
+        <div
+          aria-label={serverInset.title}
+          style={{
+            padding: '8px 12px',
+            borderTop: '1px solid #D4C9B9',
+            background: '#FBF6EE',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            fontFamily: 'JetBrains Mono, monospace',
+          }}
+        >
+          <span style={{ fontWeight: 700, color: '#1D1B18', marginRight: '4px' }}>{serverInset.title}:</span>
+          {serverInset.stages.map((st, idx) => (
+            <React.Fragment key={st.id}>
+              <span
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '4px',
+                  border: st.active ? '1.5px solid #2F8A43' : '1px solid #B6AC9F',
+                  background: st.active ? '#DFF0DE' : '#F4EBE0',
+                  color: st.active ? '#1E5B2C' : '#5F584F',
+                  fontWeight: st.active ? 700 : 500,
+                }}
+              >
+                {st.label}
+                {st.active && st.detail ? ` · ${st.detail}` : ''}
+              </span>
+              {idx < serverInset.stages.length - 1 && <span style={{ color: '#8F877C' }}>→</span>}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
 
       {/* Bottom-right optional stage overlay (e.g. Recap phase breakdown) */}
       {bottomRightOverlay && (
@@ -512,10 +610,8 @@ export function IsometricScene({
             );
           })}
         </div>
-        <span style={{ color: '#6F6961' }}>
-          {nodes.some((n) => n.kind === 'server' || n.kind === 'database')
-            ? 'Click Server or Database for Semantic Zoom'
-            : 'Follow the animated route and step controls'}
+        <span style={{ color: '#5F584F' }}>
+          {footerHint}
         </span>
       </div>
     </div>

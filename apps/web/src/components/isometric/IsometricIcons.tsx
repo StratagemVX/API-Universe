@@ -146,11 +146,23 @@ export const IsometricNode = React.memo(function IsometricNode({
         <polygon points={bezelPts} fill="#2A2622" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
         <polygon points={innerPts} fill="#FFFDF9" stroke="#5F584F" strokeWidth="0.8" />
         <polygon points={headerPts} fill="#E5DCF0" />
+        {/* Browser screen status tint when response arrives */}
+        {topPillTone === 'success' && (
+          <polygon points={innerPts} fill="#EFF8EE" stroke="#2F8A43" strokeWidth="1" opacity="0.85" />
+        )}
+        {topPillTone === 'warning' && (
+          <polygon points={innerPts} fill="#FCEBE8" stroke="#7D241D" strokeWidth="1" opacity="0.85" />
+        )}
         {/* Short browser content lines */}
-        <line x1={(iTL.x + iBL.x) / 2 + 4} y1={(iTL.y + iBL.y) / 2 + 2} x2={(iTR.x + iBR.x) / 2 - 8} y2={(iTR.y + iBR.y) / 2 + 2} stroke="#8F877C" strokeWidth="1.6" strokeLinecap="round" />
-        <line x1={(iTL.x + iBL.x) / 2 + 4} y1={(iTL.y + iBL.y) / 2 + 10} x2={(iTR.x + iBR.x) / 2 - 18} y2={(iTR.y + iBR.y) / 2 + 10} stroke="#B8AFA3" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1={(iTL.x + iBL.x) / 2 + 4} y1={(iTL.y + iBL.y) / 2 + 2} x2={(iTR.x + iBR.x) / 2 - 8} y2={(iTR.y + iBR.y) / 2 + 2} stroke={topPillTone === 'success' ? '#2F8A43' : '#8F877C'} strokeWidth="1.8" strokeLinecap="round" />
+        <line x1={(iTL.x + iBL.x) / 2 + 4} y1={(iTL.y + iBL.y) / 2 + 10} x2={(iTR.x + iBR.x) / 2 - 18} y2={(iTR.y + iBR.y) / 2 + 10} stroke={topPillTone === 'success' ? '#5A9E68' : '#B8AFA3'} strokeWidth="1.5" strokeLinecap="round" />
         {/* Visible front-right port */}
-        {showPorts && <circle cx={portFR.x} cy={portFR.y} r="3.2" fill="#F7EFE4" stroke={INK} strokeWidth="1.4" />}
+        {showPorts && (
+          <g>
+            <circle cx={portFR.x} cy={portFR.y} r="3.8" fill="#F7EFE4" stroke={INK} strokeWidth="1.4" />
+            <circle cx={portFR.x} cy={portFR.y} r="1.4" fill={active ? ACCENT_GREEN : INK} />
+          </g>
+        )}
       </g>
     );
   };
@@ -244,8 +256,9 @@ export const IsometricNode = React.memo(function IsometricNode({
           <circle cx={led.x} cy={led.y} r="3.2" fill={failed ? ERR_RED : ACCENT_GREEN} stroke={INK} strokeWidth="0.8" />
           {showPorts && (
             <>
-              <circle cx={portBL.x} cy={portBL.y} r="3" fill="#F7EFE4" stroke={INK} strokeWidth="1.3" />
-              <circle cx={portTR.x} cy={portTR.y} r="3" fill="#F7EFE4" stroke={INK} strokeWidth="1.3" />
+              <circle cx={portBL.x} cy={portBL.y} r="3.8" fill="#F7EFE4" stroke={INK} strokeWidth="1.4" />
+              <circle cx={portBL.x} cy={portBL.y} r="1.4" fill={active ? ACCENT_GREEN : INK} />
+              <circle cx={portTR.x} cy={portTR.y} r="3.2" fill="#F7EFE4" stroke={INK} strokeWidth="1.3" />
             </>
           )}
         </g>
@@ -305,25 +318,25 @@ export const IsometricNode = React.memo(function IsometricNode({
 
       {/* Top URL / Result Pill (Laptop) */}
       {topPill && (
-        <g transform={`translate(0, ${topAnchor.y - 12})`}>
+        <g transform={`translate(0, ${topAnchor.y - 14})`}>
           <rect
-            x={-Math.max(58, topPill.length * 3.4 + 14)}
-            y="-11"
-            width={Math.max(116, topPill.length * 6.8 + 28)}
-            height="20"
-            rx="10"
+            x={-Math.max(64, topPill.length * 3.8 + 16)}
+            y="-12"
+            width={Math.max(128, topPill.length * 7.6 + 32)}
+            height="22"
+            rx="11"
             fill={pillBg}
             stroke={pillBorder}
-            strokeWidth="1.2"
+            strokeWidth="1.25"
           />
           <text
             x="0"
-            y="2.5"
+            y="3"
             textAnchor="middle"
             fontFamily="JetBrains Mono, monospace"
-            fontSize="9.5"
+            fontSize="10.5"
             fontWeight="700"
-            fill={topPillTone === 'success' ? '#1E5B2C' : INK}
+            fill={topPillTone === 'success' ? '#1E5B2C' : topPillTone === 'warning' ? '#7D241D' : INK}
           >
             {topPill}
           </text>
@@ -360,24 +373,24 @@ export const IsometricNode = React.memo(function IsometricNode({
       {kind === 'database' ? (
         <g>
           <g transform="translate(42, -14)">
-            <rect x="0" y="-10" width={Math.max(66, label.length * 6.8 + 14)} height="20" rx="5" fill="#F9F2E8" stroke="#5F584F" strokeWidth="1.1" />
-            <text x="8" y="3" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="700" fill={INK}>
+            <rect x="0" y="-11" width={Math.max(74, label.length * 7.4 + 16)} height="22" rx="5" fill="#F9F2E8" stroke="#5F584F" strokeWidth="1.15" />
+            <text x="8" y="3.5" fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="700" fill={INK}>
               {label}
             </text>
           </g>
           {sublabel && (
             <g transform={`translate(0, ${bottomAnchor.y + 8})`}>
               <rect
-                x={-Math.max(64, sublabel.length * 3.3 + 12)}
+                x={-Math.max(68, sublabel.length * 3.7 + 14)}
                 y="0"
-                width={Math.max(128, sublabel.length * 6.6 + 24)}
-                height="20"
+                width={Math.max(136, sublabel.length * 7.4 + 28)}
+                height="22"
                 rx="4"
                 fill={failed ? '#F8D5CF' : '#F2ECFA'}
                 stroke={failed ? ERR_RED : '#5F584F'}
                 strokeWidth="1.1"
               />
-              <text x="0" y="13.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="700" fill={failed ? ERR_RED : '#2D2736'}>
+              <text x="0" y="14.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="700" fill={failed ? ERR_RED : '#2D2736'}>
                 {sublabel}
               </text>
             </g>
@@ -388,36 +401,36 @@ export const IsometricNode = React.memo(function IsometricNode({
           {personPill ? (
             <g>
               <rect
-                x={-Math.max(26, personPill.length * 3.6 + 12)}
+                x={-Math.max(30, personPill.length * 4 + 14)}
                 y="0"
-                width={Math.max(52, personPill.length * 7.2 + 24)}
-                height="20"
-                rx="10"
+                width={Math.max(60, personPill.length * 8 + 28)}
+                height="22"
+                rx="11"
                 fill="#F9F2E8"
                 stroke="#5F584F"
                 strokeWidth="1.15"
               />
-              <text x="0" y="13.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700" fill={INK}>
+              <text x="0" y="14.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10.5" fontWeight="700" fill={INK}>
                 {personPill}
               </text>
             </g>
           ) : (
             <g>
               <rect
-                x={-Math.max(56, Math.max(label.length, (sublabel ?? '').length) * 3.4 + 12)}
+                x={-Math.max(62, Math.max(label.length, (sublabel ?? '').length) * 3.8 + 14)}
                 y="0"
-                width={Math.max(112, Math.max(label.length, (sublabel ?? '').length) * 6.8 + 24)}
-                height={sublabel ? 30 : 20}
+                width={Math.max(124, Math.max(label.length, (sublabel ?? '').length) * 7.6 + 28)}
+                height={sublabel ? 34 : 22}
                 rx="5"
                 fill="#F9F2E8"
                 stroke={failed ? ERR_RED : active ? ACCENT_GREEN : '#5F584F'}
                 strokeWidth={active ? '1.35' : '1.1'}
               />
-              <text x="0" y="13" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="700" fill={INK}>
+              <text x="0" y="14.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="700" fill={INK}>
                 {label}
               </text>
               {sublabel && (
-                <text x="0" y="25" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="8.8" fill={failed ? ERR_RED : '#5F584F'}>
+                <text x="0" y="28" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="9.8" fill={failed ? ERR_RED : '#5F584F'}>
                   {sublabel}
                 </text>
               )}

@@ -4,9 +4,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Box, Maximize2, Minimize2, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
 import type { DiagramStep, DiagramType } from '@api-universe/curriculum';
+import type { ExecutedResponse } from '@/lib/api';
 import { useLearner } from './LearnerProvider';
 import { IsometricScene, type IsoSceneEdge, type IsoSceneNode, type IsoTransferAnimation } from './isometric/IsometricScene';
 import type { IsometricNodeKind } from './isometric/IsometricIcons';
+import type { WorldPoint } from './isometric/projection';
 
 interface VisualizationEngineProps {
   title: string;
@@ -14,6 +16,10 @@ interface VisualizationEngineProps {
   diagramType: DiagramType;
   steps: DiagramStep[];
   defaultMethod?: string;
+  presetPath?: string;
+  liveResult?: ExecutedResponse | null;
+  liveLoading?: boolean;
+  onRunLiveRequest?: () => Promise<void> | void;
 }
 
 const SURFACE_BG: Record<DiagramStep['stateSurface'], string> = {
@@ -25,15 +31,24 @@ const SURFACE_BG: Record<DiagramStep['stateSurface'], string> = {
   success: 'var(--color-surface-success)',
 };
 
-const METHOD_BEHAVIOR: Record<string, { idempotent: string; safe: string; dbAction: string; typicalStatus: string }> = {
-  GET: { idempotent: 'Yes', safe: 'Yes (Read-Only)', dbAction: 'Read / Cache Lookup (No mutation)', typicalStatus: '200 OK / 304 Not Modified' },
-  POST: { idempotent: 'No (use Idempotency-Key)', safe: 'No (Mutates)', dbAction: 'Create resource / Process action', typicalStatus: '201 Created / 202 Accepted' },
-  PUT: { idempotent: 'Yes', safe: 'No (Replaces)', dbAction: 'Full replacement at target URI', typicalStatus: '200 OK / 201 Created' },
-  PATCH: { idempotent: 'With If-Match ETag', safe: 'No (Partial Update)', dbAction: 'Partial field update + ETag bump', typicalStatus: '200 OK / 412 Precondition Failed' },
-  DELETE: { idempotent: 'Yes', safe: 'No (Deletes)', dbAction: 'Delete / Soft-delete resource', typicalStatus: '204 No Content' },
-  HEAD: { idempotent: 'Yes', safe: 'Yes (Read-Only)', dbAction: 'Headers/ETag check (Empty body)', typicalStatus: '200 OK (0 B body)' },
-  OPTIONS: { idempotent: 'Yes', safe: 'Yes (Read-Only)', dbAction: 'CORS Preflight / Allow inquiry', typicalStatus: '204 No Content' },
+const METHOD_BEHAVIOR: Record<string, { idempotent: string; safe: string; dbAction: string; typicalStatus: string; hasBody: boolean }> = {
+  GET: { idempotent: 'Yes', safe: 'Yes (Read-Only)', dbAction: 'Read / Cache Lookup (No mutation)', typicalStatus: '200 OK', hasBody: false },
+  POST: { idempotent: 'No (use Idempotency-Key)', safe: 'No (Mutates)', dbAction: 'Create resource / Process action', typicalStatus: '201 Created', hasBody: true },
+  PUT: { idempotent: 'Yes', safe: 'No (Replaces)', dbAction: 'Full replacement at target URI', typicalStatus: '200 OK', hasBody: true },
+  PATCH: { idempotent: 'With If-Match ETag', safe: 'No (Partial Update)', dbAction: 'Partial field update + ETag bump', typicalStatus: '200 OK', hasBody: true },
+  DELETE: { idempotent: 'Yes', safe: 'No (Deletes)', dbAction: 'Delete / Soft-delete resource', typicalStatus: '204 No Content', hasBody: false },
+  HEAD: { idempotent: 'Yes', safe: 'Yes (Read-Only)', dbAction: 'Headers/ETag check (Empty body)', typicalStatus: '200 OK (0 B body)', hasBody: false },
+  OPTIONS: { idempotent: 'Yes', safe: 'Yes (Read-Only)', dbAction: 'CORS Preflight / Allow inquiry', typicalStatus: '204 No Content', hasBody: false },
 };
+
+const HTTP_METHOD_DIAGRAM_TYPES = new Set<DiagramType>([
+  'client-server',
+  'http-lifecycle',
+  'sequence-diagram',
+  'api-gateway',
+  'cache-behavior',
+  'microservices',
+]);
 
 function inferNodeKind(name: string): IsometricNodeKind {
   const n = name.toLowerCase();
@@ -49,7 +64,28 @@ function inferNodeKind(name: string): IsometricNodeKind {
   return 'server';
 }
 
-export function VisualizationEngine({ title, moduleSlug, diagramType, steps, defaultMethod = 'GET' }: VisualizationEngineProps) {
+function shortTimelineLabel(label: string, idx: number): string {
+  const clean = label.replace(/^\d+\.\s*/, '');
+  const low = clean.toLowerCase();
+  if (low.startsWith('construct')) return 'Request';
+  if (low.startsWith('route')) return 'Route';
+  if (low.includes('health') || low.includes('read') || low.includes('execute') || low.includes('compute') || low.includes('handle')) return 'Handle';
+  if (low.startsWith('deliver') || low.includes('response')) return 'Response';
+  const words = clean.split(/\s+/);
+  return words.slice(0, 2).join(' ');
+}
+
+export function VisualizationEngine({
+  title,
+  moduleSlug,
+  diagramType,
+  steps,
+  defaultMethod = 'GET',
+  presetPath = '/api/v1/products',
+  liveResult,
+  liveLoading = false,
+  onRunLiveRequest,
+}: VisualizationEngineProps) {
   const { state } = useLearner();
   const [activeIndex, setActiveIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -61,15 +97,29 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
   const [localReducedMotion, setLocalReducedMotion] = useState(false);
 
   const reduced = state.reducedMotion || localReducedMotion;
+  const supportsMethodSwitch = HTTP_METHOD_DIAGRAM_TYPES.has(diagramType);
   const currentStep = steps[activeIndex] ?? steps[0];
   const nextStep = steps[activeIndex + 1];
   const methodInfo = METHOD_BEHAVIOR[simMethod] ?? METHOD_BEHAVIOR.GET;
 
+  const isTwoEndpointHttp = useMemo(() => {
+    const actors = new Set<string>();
+    for (const s of steps) {
+      actors.add(s.actor);
+      actors.add(s.target);
+    }
+    return actors.size <= 2 && (actors.has('Client') || actors.has('API Server') || actors.has('Server'));
+  }, [steps]);
+
+  const isHealthEndpoint = presetPath === '/api/health';
+  const isUnsupportedOnHealth = isHealthEndpoint && (simMethod === 'POST' || simMethod === 'PUT' || simMethod === 'PATCH' || simMethod === 'DELETE');
+
   useEffect(() => {
     setActiveIndex(0);
     setPlaying(false);
+    setSimMethod(defaultMethod in METHOD_BEHAVIOR ? defaultMethod : 'GET');
     setReplayPulse((n) => n + 1);
-  }, [diagramType, title]);
+  }, [diagramType, title, defaultMethod]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -92,11 +142,158 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
     return () => clearTimeout(id);
   }, [playing, activeIndex, speed, steps.length, reduced]);
 
-  // Progressive isometric nodes & edges up to activeIndex
-  const { isoNodes, isoEdges, activeEdgeId, completedEdgeIds, transfers } = useMemo(() => {
+  // Build scene nodes, edges, camera bounds, and optional server cutaway
+  const { isoNodes, isoEdges, activeNodeIds, activeEdgeIds, completedEdgeIds, failedNodeIds, transfers, cameraPoints, serverInset, inspectorData } = useMemo(() => {
+    const reqHeaders: Record<string, string> = {
+      Host: 'api.example.local',
+      Accept: 'application/json',
+      ...(methodInfo.hasBody ? { 'Content-Type': 'application/json' } : {}),
+    };
+
+    const simStatusLabel = isUnsupportedOnHealth
+      ? '405 Method Not Allowed (Simulated)'
+      : simMethod === 'HEAD'
+        ? '200 OK (No response body)'
+        : methodInfo.typicalStatus;
+
+    const simResponseBody = isUnsupportedOnHealth
+      ? JSON.stringify({ type: 'about:blank', title: 'Method Not Allowed', status: 405, detail: `${simMethod} is not supported on ${presetPath}` }, null, 2)
+      : simMethod === 'HEAD' || simMethod === 'DELETE' || simMethod === 'OPTIONS'
+        ? 'No response body'
+        : isHealthEndpoint
+          ? JSON.stringify({ status: 'healthy', service: 'api-universe' }, null, 2)
+          : JSON.stringify({ status: 'ok', endpoint: presetPath, method: simMethod }, null, 2);
+
+    const respHeaders: Record<string, string> = {
+      'Content-Type': isUnsupportedOnHealth ? 'application/problem+json' : 'application/json',
+      'X-Request-Id': `req-${simMethod.toLowerCase()}-01`,
+      ...(simMethod === 'HEAD' ? { 'Content-Length': '48', ETag: '"health-v1"' } : {}),
+    };
+
+    if (isTwoEndpointHttp) {
+      const laptopWx = -1.7;
+      const laptopWy = 0.6;
+      const serverWx = 0.6;
+      const serverWy = -1.7;
+      const elbow = { x: 0.65, y: 0.65, z: 0.06 };
+
+      const isStep1 = activeIndex === 0;
+      const isStep2 = activeIndex === 1;
+      const isStep3 = activeIndex === 2;
+      const isStep4 = activeIndex >= 3;
+
+      const arrivalPill = isStep4
+        ? isUnsupportedOnHealth
+          ? '405 Not Allowed'
+          : simMethod === 'HEAD'
+            ? '200 OK (0 B)'
+            : isHealthEndpoint
+              ? '200 OK · healthy'
+              : `${methodInfo.typicalStatus}`
+        : `${simMethod} ${presetPath}`;
+
+      const nodes: IsoSceneNode[] = [
+        {
+          id: 'Client',
+          kind: 'laptop',
+          wx: laptopWx,
+          wy: laptopWy,
+          label: 'Browser Laptop',
+          topPill: arrivalPill,
+          topPillTone: isStep4 ? (isUnsupportedOnHealth ? 'warning' : 'success') : 'neutral',
+          personPill: 'Client',
+        },
+        {
+          id: 'API Server',
+          kind: 'server',
+          wx: serverWx,
+          wy: serverWy,
+          label: 'API Server',
+          sublabel: isStep2 ? `Match ${simMethod} ${presetPath}` : isStep3 ? (isHealthEndpoint && !isUnsupportedOnHealth ? 'status = "healthy"' : simStatusLabel) : presetPath,
+        },
+      ];
+
+      const edges: IsoSceneEdge[] = [
+        {
+          id: 'http-wire',
+          fromId: 'Client',
+          toId: 'API Server',
+          fromSide: 'frontRight',
+          toSide: 'bottomLeft',
+          elbowWorld: elbow,
+          direction: isStep4 ? 'reverse' : 'forward',
+          caption: isStep1
+            ? `${simMethod} ${presetPath}`
+            : isStep4
+              ? arrivalPill
+              : undefined,
+          captionTone: isStep4 ? (isUnsupportedOnHealth ? 'warning' : 'success') : 'neutral',
+        },
+      ];
+
+      const activeTransfers: IsoTransferAnimation[] = isStep1
+        ? [{ edgeId: 'http-wire', direction: 'forward', markerKind: 'request', label: `${simMethod} ${presetPath}` }]
+        : isStep4
+          ? [{ edgeId: 'http-wire', direction: 'reverse', markerKind: isUnsupportedOnHealth ? 'error' : 'response', label: arrivalPill }]
+          : [];
+
+      const insetStages = [
+        { id: 'route', label: '1. Route Match', active: isStep2, detail: `${simMethod} ${presetPath}` },
+        { id: 'validate', label: '2. Validate', active: isStep2, detail: methodInfo.hasBody ? 'JSON Schema' : 'Headers/Params' },
+        {
+          id: 'handle',
+          label: '3. Handler',
+          active: isStep3,
+          detail: isUnsupportedOnHealth ? '405 Guard' : isHealthEndpoint ? 'status = "healthy"' : simMethod === 'HEAD' ? 'Headers only' : 'Prepare data',
+        },
+        { id: 'serialize', label: '4. Serialize', active: isStep4, detail: simStatusLabel },
+      ];
+
+      return {
+        isoNodes: nodes,
+        isoEdges: edges,
+        activeNodeIds: isStep1 || isStep4 ? ['Client', 'API Server'] : ['API Server'],
+        activeEdgeIds: isStep1 || isStep4 ? ['http-wire'] : [],
+        completedEdgeIds: isStep2 || isStep3 ? ['http-wire'] : [],
+        failedNodeIds: isUnsupportedOnHealth && (isStep3 || isStep4) ? ['API Server'] : [],
+        transfers: activeTransfers,
+        cameraPoints: [
+          { x: laptopWx, y: laptopWy, z: 0.5 },
+          { x: serverWx, y: serverWy, z: 0.5 },
+          elbow,
+        ] as WorldPoint[],
+        serverInset: {
+          title: 'Inside API Server',
+          stages: insetStages,
+        },
+        inspectorData: {
+          requestLine: `${simMethod} ${presetPath} HTTP/1.1`,
+          reqHeaders,
+          reqBody: methodInfo.hasBody ? '{ "sample": true }' : 'None (bodyless request)',
+          statusLine: simStatusLabel,
+          respHeaders,
+          respBody: simResponseBody,
+        },
+      };
+    }
+
+    // Multi-actor / Protocol-specific scenes: pre-compute full actor list for stable camera
+    const allActors: string[] = [];
+    for (const s of steps) {
+      if (!allActors.includes(s.actor)) allActors.push(s.actor);
+      if (!allActors.includes(s.target)) allActors.push(s.target);
+    }
+
+    const ANCHORS: Array<[number, number]> = [
+      [-2.4, 1.0],
+      [-0.3, -1.5],
+      [1.0, 1.0],
+      [3.0, -1.3],
+      [4.0, 1.0],
+    ];
+
     const actorOrder: string[] = [];
     const edgeList: IsoSceneEdge[] = [];
-    const edgeSet = new Set<string>();
     const doneEdges: string[] = [];
 
     for (let i = 0; i <= activeIndex; i++) {
@@ -108,7 +305,6 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
       const stepIsResp = s.stateSurface === 'success' || s.operation?.includes('RESPONSE') || s.operation?.includes('RETURN');
       const existingIdx = edgeList.findIndex((e) => e.id === eid);
       if (existingIdx === -1) {
-        edgeSet.add(eid);
         edgeList.push({
           id: eid,
           fromId: s.actor,
@@ -117,29 +313,23 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
           toSide: 'bottomLeft',
           direction: stepIsResp ? 'reverse' : 'forward',
           protocol: s.operation,
-          caption: i === activeIndex ? (s.inputPayload ?? `${simMethod}`).slice(0, 28) : undefined,
+          caption: i === activeIndex ? (s.inputPayload ?? s.operation ?? '').slice(0, 28) : undefined,
           captionTone: i === activeIndex ? (s.stateSurface === 'warning' ? 'warning' : stepIsResp ? 'success' : 'neutral') : 'neutral',
         });
       } else if (i === activeIndex) {
         edgeList[existingIdx] = {
           ...edgeList[existingIdx],
           direction: stepIsResp ? 'reverse' : 'forward',
-          caption: (s.inputPayload ?? `${simMethod}`).slice(0, 28),
+          caption: (s.inputPayload ?? s.operation ?? '').slice(0, 28),
           captionTone: s.stateSurface === 'warning' ? 'warning' : stepIsResp ? 'success' : 'neutral',
         };
       }
       if (i < activeIndex) doneEdges.push(eid);
     }
 
-    const ANCHORS_4: Array<[number, number]> = [
-      [-2.6, 1.2],
-      [-0.4, -1.7],
-      [1.0, 1.2],
-      [3.3, -1.4],
-      [4.4, 1.2],
-    ];
-    const nodes: IsoSceneNode[] = actorOrder.map((actor, idx) => {
-      const [wx, wy] = ANCHORS_4[idx] ?? [Number((idx * 2.2 - 2.6).toFixed(2)), idx % 2 === 0 ? 1.2 : -1.5];
+    const nodes: IsoSceneNode[] = actorOrder.map((actor) => {
+      const idx = allActors.indexOf(actor);
+      const [wx, wy] = ANCHORS[idx] ?? [Number((idx * 2.1 - 2.4).toFixed(2)), idx % 2 === 0 ? 1.0 : -1.4];
       return {
         id: actor,
         kind: inferNodeKind(actor),
@@ -150,6 +340,11 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
       };
     });
 
+    const camPts: WorldPoint[] = allActors.map((_, idx) => {
+      const [wx, wy] = ANCHORS[idx] ?? [Number((idx * 2.1 - 2.4).toFixed(2)), idx % 2 === 0 ? 1.0 : -1.4];
+      return { x: wx, y: wy, z: 0.5 };
+    });
+
     const currEid = currentStep ? `${currentStep.actor}__${currentStep.target}` : '';
     const isResp = currentStep?.stateSurface === 'success' || currentStep?.operation?.includes('RESPONSE') || currentStep?.operation?.includes('RETURN');
     const tr: IsoTransferAnimation[] = currentStep
@@ -158,13 +353,31 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
             edgeId: currEid,
             direction: isResp ? 'reverse' : 'forward',
             markerKind: currentStep.stateSurface === 'warning' ? 'error' : isResp ? 'response' : 'request',
-            label: (currentStep.inputPayload ?? `${simMethod}`).slice(0, 26),
+            label: (currentStep.inputPayload ?? currentStep.operation ?? '').slice(0, 26),
           },
         ]
       : [];
 
-    return { isoNodes: nodes, isoEdges: edgeList, activeEdgeId: currEid, completedEdgeIds: doneEdges, transfers: tr };
-  }, [steps, activeIndex, currentStep, simMethod]);
+    return {
+      isoNodes: nodes,
+      isoEdges: edgeList,
+      activeNodeIds: currentStep ? [currentStep.actor, currentStep.target] : [],
+      activeEdgeIds: currEid ? [currEid] : [],
+      completedEdgeIds: doneEdges,
+      failedNodeIds: currentStep?.stateSurface === 'warning' ? [currentStep.target] : [],
+      transfers: tr,
+      cameraPoints: camPts,
+      serverInset: undefined,
+      inspectorData: {
+        requestLine: currentStep?.inputPayload ?? `${simMethod} ${presetPath}`,
+        reqHeaders,
+        reqBody: currentStep?.inputPayload ?? 'N/A',
+        statusLine: currentStep?.outputPayload ?? 'In progress',
+        respHeaders,
+        respBody: currentStep?.outputPayload ?? 'Pending',
+      },
+    };
+  }, [steps, activeIndex, currentStep, simMethod, presetPath, isTwoEndpointHttp, isHealthEndpoint, isUnsupportedOnHealth, methodInfo]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (document.getElementById('platform-directory')) return;
@@ -187,7 +400,8 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
     }
   };
 
-  const metricsEntries = Object.entries(currentStep?.metrics ?? { Step: `${activeIndex + 1}/${steps.length}`, Method: simMethod });
+  const metricsEntries = Object.entries(currentStep?.metrics ?? { Step: `${activeIndex + 1}/${steps.length}` });
+  const isFinalStep = activeIndex >= steps.length - 1;
 
   return (
     <section
@@ -203,36 +417,45 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
         overflow: 'auto',
       }}
     >
-      {/* Top Toolbar & Metrics Strip */}
+      {/* Top Bar: Scenario Context + Timing Badges + Secondary Tools */}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
           <span className="badge" style={{ background: 'var(--color-surface-processing)' }}>{diagramType}</span>
           {metricsEntries.map(([k, v]) => (
-            <span key={k} className="badge" style={{ background: 'var(--color-surface-success)' }}>
-              {k}: <strong style={{ marginLeft: '4px' }}>{v}</strong>
+            <span key={k} className="badge" style={{ background: 'var(--color-surface-neutral)' }}>
+              {k}: <strong style={{ marginLeft: '4px' }}>{k === 'Method' && supportsMethodSwitch ? simMethod : v}</strong>
             </span>
           ))}
+          {liveResult && (
+            <span className="badge" style={{ background: !liveResult.error && liveResult.status >= 200 && liveResult.status < 400 ? 'var(--color-surface-success)' : 'var(--color-surface-warning)' }}>
+              Measured: <strong style={{ marginLeft: '4px' }}>{liveResult.status} · {liveResult.durationMs} ms · {liveResult.sizeBytes} B</strong>
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-          <label style={{ fontSize: 'var(--text-caption)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            Method:
-            <select
-              aria-label="Simulated HTTP Method"
-              value={simMethod}
-              onChange={(e) => { setPlaying(false); setSimMethod(e.target.value); }}
-              className="field-input"
-              style={{ width: 'auto', minHeight: '34px', padding: '4px 8px' }}
-            >
-              {Object.keys(METHOD_BEHAVIOR).map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </label>
+          {supportsMethodSwitch && (
+            <label style={{ fontSize: 'var(--text-caption)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              Method:
+              <select
+                aria-label="Simulated HTTP Method"
+                value={simMethod}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setSimMethod(e.target.value);
+                  setActiveIndex(0);
+                  setReplayPulse((n) => n + 1);
+                }}
+                className="field-input"
+                style={{ width: 'auto', minHeight: '34px', padding: '4px 8px' }}
+              >
+                {Object.keys(METHOD_BEHAVIOR).map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </label>
+          )}
 
-          <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 8px' }} onClick={() => setReplayPulse((n) => n + 1)}>
-            Replay Step
-          </button>
           <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 8px' }} onClick={() => setLocalReducedMotion((r) => !r)}>
             {reduced ? 'Motion: Off' : 'Motion: On'}
           </button>
@@ -240,21 +463,23 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
             {fullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>
           <Link href="/2.5d-world" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 8px' }}>
-            <Box size={14} /> Explore 2.5D Architecture
+            <Box size={14} /> Architecture Layers
           </Link>
         </div>
       </div>
 
-      {/* Main Split: Isometric 2.5D SVG Scene + Step Explanation Panel */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '14px', alignItems: 'start' }}>
+      {/* Main 2/3 Stage + 1/3 Guide Split */}
+      <div className="viz-player-grid">
         <IsometricScene
           nodes={isoNodes}
           edges={isoEdges}
-          activeNodeIds={currentStep ? [currentStep.actor, currentStep.target] : []}
-          activeEdgeIds={activeEdgeId ? [activeEdgeId] : []}
+          activeNodeIds={activeNodeIds}
+          activeEdgeIds={activeEdgeIds}
           completedEdgeIds={completedEdgeIds}
-          failedNodeIds={currentStep?.stateSurface === 'warning' ? [currentStep.target] : []}
+          failedNodeIds={failedNodeIds}
           transfers={transfers}
+          cameraPoints={cameraPoints}
+          serverInset={serverInset}
           reducedMotion={reduced}
           replayKey={replayPulse}
           durationMs={Math.round(1050 / speed)}
@@ -267,7 +492,7 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
           className="paper-panel"
           style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             <span className="badge" style={{ background: 'var(--color-surface-neutral)' }}>
               STEP {activeIndex + 1} / {steps.length}
             </span>
@@ -276,10 +501,18 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
             </span>
           </div>
 
-          <h3 className="editorial-heading" style={{ margin: 0, fontSize: '1.3rem' }}>
-            {currentStep.label}
+          <h3 className="editorial-heading" style={{ margin: 0, fontSize: '1.28rem' }}>
+            {supportsMethodSwitch && activeIndex === 0 && currentStep.id === 'http-1' ? `Construct ${simMethod} ${presetPath}` : currentStep.label}
           </h3>
-          <p style={{ margin: 0, fontSize: 'var(--text-label)' }}>{currentStep.detail}</p>
+          <p style={{ margin: 0, fontSize: 'var(--text-label)', lineHeight: 1.55 }}>
+            {supportsMethodSwitch && activeIndex === 0 && currentStep.id === 'http-1'
+              ? `Client prepares ${simMethod} ${presetPath}${methodInfo.hasBody ? ' with Content-Type: application/json and a JSON body.' : ' with Accept: application/json and no request body.'}`
+              : supportsMethodSwitch && currentStep.id?.startsWith('http-') && isUnsupportedOnHealth && activeIndex >= 2
+                ? `${presetPath} only accepts GET/HEAD; ${simMethod} returns 405 Method Not Allowed (simulated).`
+                : supportsMethodSwitch && currentStep.id?.startsWith('http-') && simMethod === 'HEAD' && activeIndex === 3
+                  ? 'API Server returns 200 OK with Content-Length and ETag headers and no response body.'
+                  : currentStep.detail}
+          </p>
 
           {currentStep.whyItMatters && (
             <div style={{ padding: '8px 10px', background: 'var(--color-surface-supporting)', border: '1px solid var(--color-border-default)', borderRadius: 'var(--radius-sm)', fontSize: 'var(--text-caption)' }}>
@@ -296,6 +529,7 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
             </div>
           )}
 
+          {/* Primary Navigation in One Predictable Place */}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
             <button
               type="button"
@@ -306,41 +540,71 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
               <SkipBack size={15} /> Back
             </button>
 
-            <button
-              type="button"
-              className="btn-primary"
-              style={{ flex: 1 }}
-              disabled={activeIndex >= steps.length - 1}
-              onClick={() => { setPlaying(false); setActiveIndex((i) => Math.min(steps.length - 1, i + 1)); }}
-            >
-              <span>{nextStep ? `Next: ${nextStep.label}` : 'Final Step Reached'}</span>
-              <SkipForward size={15} />
-            </button>
+            {!isFinalStep ? (
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ flex: 1 }}
+                onClick={() => { setPlaying(false); setActiveIndex((i) => Math.min(steps.length - 1, i + 1)); }}
+              >
+                <span>Next: {nextStep?.label}</span>
+                <SkipForward size={15} />
+              </button>
+            ) : onRunLiveRequest && !liveResult ? (
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ flex: 1 }}
+                disabled={liveLoading}
+                onClick={() => onRunLiveRequest()}
+              >
+                <Play size={15} />
+                <span>{liveLoading ? 'Running live request...' : 'Run live request'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ flex: 1 }}
+                onClick={() => { setPlaying(false); setActiveIndex(0); setReplayPulse((n) => n + 1); }}
+              >
+                <RotateCcw size={15} />
+                <span>Replay exchange</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Bottom Timeline & Playback Controls */}
+      {/* Transport & Timeline Controls */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--color-border-subtle)' }}>
-        <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px' }} onClick={() => { setPlaying(false); setActiveIndex(0); }} aria-label="Restart">
-          <RotateCcw size={14} /> Restart
-        </button>
-        <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px' }} onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-          <span>{playing ? 'Pause' : 'Play All'}</span>
-        </button>
-        <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="field-input" style={{ width: 'auto', minHeight: '34px', padding: '4px 8px' }}>
-          <option value={0.5}>0.5x</option>
-          <option value={1}>1x</option>
-          <option value={1.5}>1.5x</option>
-          <option value={2}>2x</option>
-        </select>
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px' }} onClick={() => { setPlaying(false); setActiveIndex(0); setReplayPulse((n) => n + 1); }} aria-label="Restart">
+            <RotateCcw size={14} /> Restart
+          </button>
+          <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px' }} onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
+            {playing ? <Pause size={14} /> : <Play size={14} />}
+            <span>{playing ? 'Pause' : 'Play All'}</span>
+          </button>
+          <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px' }} onClick={() => setReplayPulse((n) => n + 1)}>
+            Replay Step
+          </button>
+          <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="field-input" style={{ width: 'auto', minHeight: '34px', padding: '4px 8px' }}>
+            <option value={0.5}>0.5x</option>
+            <option value={1}>1x</option>
+            <option value={1.5}>1.5x</option>
+            <option value={2}>2x</option>
+          </select>
+        </div>
 
         <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', flex: 1 }}>
           {steps.map((s, idx) => (
             <button
               key={s.stepNumber}
               type="button"
+              title={s.label}
+              aria-label={`Step ${idx + 1}: ${s.label}`}
+              aria-current={idx === activeIndex ? 'step' : undefined}
               onClick={() => { setPlaying(false); setActiveIndex(idx); }}
               className="btn-secondary"
               style={{
@@ -352,24 +616,30 @@ export function VisualizationEngine({ title, moduleSlug, diagramType, steps, def
                 fontWeight: idx === activeIndex ? 700 : 400,
               }}
             >
-              {idx + 1}. {s.label.replace(/^\d+\.\s*/, '')}
+              {idx + 1}. {shortTimelineLabel(s.label, idx)}
             </button>
           ))}
         </div>
       </div>
 
-      {inspectedNode && (
-        <div className="paper-panel" style={{ marginTop: '10px', padding: '10px 12px', background: 'var(--color-surface-database)', fontSize: 'var(--text-caption)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong>Component Inspector: {inspectedNode}</strong>
-            <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 8px' }} onClick={() => setInspectedNode(null)}>Close</button>
+      {/* Request / Response & Component Inspector */}
+      <details open={Boolean(inspectedNode)} style={{ marginTop: '10px', fontSize: 'var(--text-caption)' }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
+          {inspectedNode ? `Inspector: ${inspectedNode} (${simMethod})` : 'Request & Response Headers / Body Inspector'}
+        </summary>
+        <div className="paper-panel" style={{ marginTop: '8px', padding: '10px 12px', background: 'var(--color-surface-code)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+          <div>
+            <strong>Request ({inspectorData.requestLine})</strong>
+            <pre style={{ margin: '4px 0 0', overflowX: 'auto' }}>{JSON.stringify(inspectorData.reqHeaders, null, 2)}</pre>
+            <div style={{ marginTop: '4px', color: 'var(--color-text-secondary)' }}>Body: {inspectorData.reqBody}</div>
           </div>
-          <p style={{ margin: '6px 0 0' }}>
-            Participates in {steps.filter((s) => s.actor === inspectedNode || s.target === inspectedNode).length} step(s) in this scenario.
-            Current HTTP Method semantics: <strong>{simMethod}</strong> — Safe: {methodInfo.safe}, Idempotent: {methodInfo.idempotent}, DB Effect: {methodInfo.dbAction}.
-          </p>
+          <div>
+            <strong>Response ({inspectorData.statusLine})</strong>
+            <pre style={{ margin: '4px 0 0', overflowX: 'auto' }}>{JSON.stringify(inspectorData.respHeaders, null, 2)}</pre>
+            <pre style={{ margin: '4px 0 0', overflowX: 'auto' }}>{inspectorData.respBody}</pre>
+          </div>
         </div>
-      )}
+      </details>
 
       <details style={{ marginTop: '8px', fontSize: 'var(--text-caption)' }}>
         <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Accessible Step-by-Step Text Alternative (Keyboard: ← / → step · R replay · Space play/pause)</summary>

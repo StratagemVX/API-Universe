@@ -88,6 +88,15 @@ export default function WebSocketLabPage() {
         <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
           Open an RFC 6455 WebSocket connection to <code>/ws</code>, exchange full-duplex JSON frames, and observe accurate close codes (1000 Normal vs. 1006 Abnormal Closure).
         </p>
+        <div
+          className="paper-panel"
+          style={{ marginTop: '10px', padding: '10px 12px', fontSize: 'var(--text-caption)', background: 'var(--color-surface-neutral)' }}
+        >
+          <strong>Environment Availability:</strong>{' '}
+          {API_BASE_URL
+            ? `Targeting configured API base (${API_BASE_URL.replace(/^http/, 'ws')}/ws).`
+            : 'Running on same-origin serverless/static host — persistent WebSocket upgrades (/ws) require running the local Node.js backend (`npm run dev` on port 4000). On serverless hosts, Connect will report 1006 Abnormal Closure.'}
+        </div>
       </header>
       <section className="paper-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>

@@ -173,28 +173,42 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
           <strong>{state.learningMode.toUpperCase()} PERSPECTIVE: </strong>
           {mod.modes[state.learningMode]}
         </div>
+
+        {/* Quick Section Jump Links */}
+        <nav aria-label="Module sections" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+          <a href="#section-diagram" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Diagram</a>
+          <a href="#section-live-request" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Run request</a>
+          <a href="#section-exercises" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Exercises</a>
+          <a href="#section-quiz" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Knowledge check</a>
+        </nav>
       </header>
 
-      {/* 6-7: Interactive Diagram-First Workspace */}
-      <VisualizationEngine
-        title={mod.title}
-        moduleSlug={mod.slug}
-        diagramType={mod.diagramType}
-        steps={mod.diagramSteps}
-        defaultMethod={mod.liveRequestPreset.method}
-      />
+      {/* Interactive Diagram-First Workspace */}
+      <div id="section-diagram">
+        <VisualizationEngine
+          title={mod.title}
+          moduleSlug={mod.slug}
+          diagramType={mod.diagramType}
+          steps={mod.diagramSteps}
+          defaultMethod={mod.liveRequestPreset.method}
+          presetPath={mod.liveRequestPreset.path}
+          liveResult={presetResult}
+          liveLoading={presetLoading}
+          onRunLiveRequest={runLivePreset}
+        />
+      </div>
 
-      {/* 1-5: Problem, Why Existing Fail, Simple, Analogy, Formal */}
+      {/* Problem, Why Existing Fail, Simple, Analogy, Formal */}
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
         <div className="paper-card" style={{ padding: '16px' }}>
-          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>1. What Real-World Problem Exists?</h2>
+          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>What Real-World Problem Exists?</h2>
           <p style={{ margin: '0 0 12px' }}>{mod.problemStatement}</p>
-          <h3 className="editorial-heading" style={{ margin: '0 0 6px', fontSize: '1.1rem' }}>2. Why Do Existing Approaches Fail?</h3>
+          <h3 className="editorial-heading" style={{ margin: '0 0 6px', fontSize: '1.1rem' }}>Why Do Existing Approaches Fail?</h3>
           <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>{mod.whyExistingFail}</p>
         </div>
 
         <div className="paper-card" style={{ padding: '16px', background: 'var(--color-surface-positive)' }}>
-          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>3–4. Simple Explanation & Real-World Analogy</h2>
+          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>Simple Explanation &amp; Real-World Analogy</h2>
           <p style={{ margin: '0 0 10px' }}>{mod.simpleExplanation}</p>
           <div style={{ padding: '10px', background: 'var(--color-background-primary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-strong)' }}>
             <strong>{mod.analogy.title} ({mod.analogy.domain})</strong>
@@ -204,14 +218,14 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
       </section>
 
       <section className="paper-card" style={{ padding: '16px', background: 'var(--color-surface-database)' }}>
-        <h2 className="editorial-heading" style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>5. Formal Technical Definition</h2>
+        <h2 className="editorial-heading" style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>Formal Technical Definition</h2>
         <p style={{ margin: 0 }}>{mod.formalDefinition}</p>
       </section>
 
-      {/* 8-11: Syntax, Live Execution, Output, Internal Process */}
-      <section className="paper-card" style={{ padding: '16px' }}>
+      {/* Syntax, Live Execution, Output, Internal Process */}
+      <section id="section-live-request" className="paper-card" style={{ padding: '16px' }}>
         <h2 className="editorial-heading" style={{ margin: '0 0 10px', fontSize: '1.35rem' }}>
-          8–11. Implementation, Live Execution & Internal Inspection
+          Implementation, Live Execution &amp; Internal Inspection
         </h2>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
@@ -264,7 +278,7 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
       {/* 12-17: Common Mistakes, Failure Handling, Pros/Cons, Comparison, Use Cases */}
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
         <div className="paper-card" style={{ padding: '16px', background: 'var(--color-surface-warning)' }}>
-          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>12–13. Common Mistakes & Failure Handling</h2>
+          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>Common Mistakes &amp; Failure Handling</h2>
           {mod.commonMistakes.map((m, i) => (
             <div key={i} style={{ marginBottom: '10px', fontSize: 'var(--text-label)' }}>
               <strong>Mistake:</strong> {m.mistake}<br />
@@ -276,7 +290,7 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
         </div>
 
         <div className="paper-card" style={{ padding: '16px' }}>
-          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>14–17. Trade-offs & Production Use Cases</h2>
+          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>Trade-offs &amp; Production Use Cases</h2>
           <p style={{ margin: '0 0 6px' }}><strong>Advantages:</strong> {mod.advantages.join(' ')}</p>
           <p style={{ margin: '0 0 10px' }}><strong>Limitations:</strong> {mod.disadvantages.join(' ')}</p>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-caption)' }}>
@@ -300,10 +314,10 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
         </div>
       </section>
 
-      {/* 18-19: Practical Validated Exercises */}
-      <section className="paper-card" style={{ padding: '18px' }}>
+      {/* Practical Validated Exercises */}
+      <section id="section-exercises" className="paper-card" style={{ padding: '18px' }}>
         <h2 className="editorial-heading" style={{ margin: '0 0 10px', fontSize: '1.4rem' }}>
-          18–19. Practical Validated Exercises
+          Practical Validated Exercises
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {mod.exercises.map((ex, idx) => {
@@ -383,10 +397,10 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
         </div>
       </section>
 
-      {/* 20-24: Quiz, Interview, Notes, Tutor, Next */}
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
+      {/* Quiz, Interview, Notes, Tutor, Next */}
+      <section id="section-quiz" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
         <div className="paper-card" style={{ padding: '16px' }}>
-          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>20. Knowledge Check</h2>
+          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>Knowledge Check</h2>
           {mod.quiz.map((q) => (
             <div key={q.id} style={{ marginBottom: '12px' }}>
               <p style={{ margin: '0 0 6px', fontWeight: 700, fontSize: 'var(--text-label)' }}>{q.question}</p>
@@ -408,7 +422,7 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
         </div>
 
         <div className="paper-card" style={{ padding: '16px' }}>
-          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>21–23. Interview Prep & Personal Notes</h2>
+          <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>Interview Prep &amp; Personal Notes</h2>
           {mod.interviewQuestions.map((iq, i) => (
             <details key={i} style={{ marginBottom: '8px', fontSize: 'var(--text-caption)' }}>
               <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{iq.question}</summary>

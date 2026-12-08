@@ -149,11 +149,95 @@ function generateTopicDiagramSteps(seed: ModuleSeed): DiagramStep[] {
   // 10. Default HTTP / REST Method-Aware Lifecycle (for REST & Foundation modules)
   const method = seed.liveRequestPreset?.method ?? 'GET';
   const reqPath = seed.liveRequestPreset?.path ?? '/api/v1/products';
+  const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
+  const isHealth = reqPath === '/api/health';
+  const okStatus = method === 'POST' ? '201 Created' : method === 'DELETE' ? '204 No Content' : '200 OK';
+
   return [
-    { id: 'http-1', stepNumber: 1, actor: 'Client', target: 'HTTP Message', label: `Construct ${method} ${reqPath}`, detail: `Client builds ${method} request with Accept/Content-Type headers and parameters.`, whyItMatters: 'HTTP method declares safety and idempotency semantics upfront.', operation: `HTTP_${method}`, inputPayload: `${method} ${reqPath} HTTP/1.1`, outputPayload: 'Serialized HTTP Request', stateChanges: [`+ Request ${method} ${reqPath}`], metrics: { Method: method }, cameraTarget: 'http-msg', stateSurface: 'processing' },
-    { id: 'http-2', stepNumber: 2, actor: 'Router & Middleware', target: 'Controller & Validator', label: 'Route Match & Schema Validation', detail: 'Router matches path pattern, verifies Content-Type, and parses body against Zod schema.', whyItMatters: 'Rejects malformed input (400/415) before touching domain state.', operation: 'VALIDATE', inputPayload: 'Headers + Body', outputPayload: 'Validated DTO (or 400/415 Problem Details)', stateChanges: ['+ Route matched', '+ Schema valid'], metrics: { Parse: '0.6 ms' }, cameraTarget: 'pipeline', stateSurface: 'neutral' },
-    { id: 'http-3', stepNumber: 3, actor: 'Service Layer', target: 'State / Representation', label: method === 'GET' || method === 'HEAD' || method === 'OPTIONS' ? 'Read & Negotiate Representation' : 'Execute Domain State Transition', detail: method === 'HEAD' ? 'Computes headers (ETag, Content-Length) with empty body.' : `Processes ${method} semantics and prepares ${seed.title} outcome.`, whyItMatters: 'Separates transport handling from reusable business invariants.', operation: 'DOMAIN_EXEC', inputPayload: 'Validated DTO', outputPayload: method === 'POST' ? '201 Created + Location' : method === 'DELETE' ? '204 No Content' : '200 OK', stateChanges: ['+ Representation prepared'], metrics: { Exec: '2.1 ms' }, cameraTarget: 'services', stateSurface: 'database' },
-    { id: 'http-4', stepNumber: 4, actor: 'Server', target: 'Client', label: 'Deliver Response & Headers', detail: 'Server emits explicit HTTP status code, ETag/Cache-Control, and X-Request-Id.', whyItMatters: 'Self-descriptive headers drive client caching, retries, and observability.', operation: 'HTTP_RESPONSE', inputPayload: 'Serialized Body + Headers', outputPayload: method === 'POST' ? '201 Created' : method === 'DELETE' ? '204 No Content' : '200 OK', stateChanges: ['+ Response delivered to client'], metrics: { Total: '4.2 ms' }, cameraTarget: 'http-msg', stateSurface: 'success' },
+    {
+      id: 'http-1',
+      stepNumber: 1,
+      actor: 'Client',
+      target: 'API Server',
+      label: `Construct ${method} ${reqPath}`,
+      detail: hasBody
+        ? `Client builds ${method} ${reqPath} with Content-Type: application/json and a JSON request body.`
+        : `Client prepares ${method} ${reqPath} with Accept: application/json and no request body.`,
+      whyItMatters: 'HTTP method declares safety and idempotency semantics upfront.',
+      operation: `HTTP_${method}`,
+      inputPayload: `${method} ${reqPath} HTTP/1.1`,
+      outputPayload: 'Request leaves client port',
+      stateChanges: [`+ Request ${method} ${reqPath}`],
+      metrics: { Method: method, Timing: 'Simulated' },
+      cameraTarget: 'http-msg',
+      stateSurface: 'processing',
+    },
+    {
+      id: 'http-2',
+      stepNumber: 2,
+      actor: 'API Server',
+      target: 'API Server',
+      label: 'Route Match & Validation',
+      detail: hasBody
+        ? `API Server matches ${method} ${reqPath} in the router, checks Content-Type, and validates the JSON body.`
+        : `API Server matches ${method} ${reqPath} in the router and validates headers and path/query parameters (no body to parse).`,
+      whyItMatters: 'Rejects unknown routes (404) or malformed input (400/415) before running handler logic.',
+      operation: 'ROUTE_VALIDATE',
+      inputPayload: hasBody ? 'Headers + JSON Body' : 'Headers + Path/Query',
+      outputPayload: `Matched ${method} ${reqPath}`,
+      stateChanges: ['+ Route matched inside server', hasBody ? '+ Schema valid' : '+ Headers & params valid'],
+      metrics: { 'Sim Parse': '0.6 ms' },
+      cameraTarget: 'pipeline',
+      stateSurface: 'neutral',
+    },
+    {
+      id: 'http-3',
+      stepNumber: 3,
+      actor: 'API Server',
+      target: 'API Server',
+      label: isHealth
+        ? 'Run Health Handler'
+        : method === 'HEAD'
+          ? 'Compute Response Headers'
+          : hasBody || method === 'DELETE'
+            ? 'Execute Domain State Transition'
+            : 'Read & Format Resource',
+      detail: isHealth
+        ? 'Health handler checks process liveness and produces { "status": "healthy" }.'
+        : method === 'HEAD'
+          ? 'Computes response headers (ETag, Content-Length, Content-Type) with no response body.'
+          : hasBody || method === 'DELETE'
+            ? `Handler applies ${method} business rules to ${reqPath} and prepares ${okStatus}.`
+            : `Handler reads the resource state for ${reqPath} and formats the JSON payload.`,
+      whyItMatters: 'Separates transport routing from reusable domain logic and response formatting.',
+      operation: 'SERVER_HANDLE',
+      inputPayload: isHealth ? 'Health check probe' : `Matched ${method} ${reqPath}`,
+      outputPayload: isHealth ? 'status = "healthy"' : method === 'HEAD' ? `${okStatus} (No body)` : okStatus,
+      stateChanges: [isHealth ? '+ status: "healthy" prepared' : '+ Response payload prepared'],
+      metrics: { 'Sim Exec': '2.1 ms' },
+      cameraTarget: 'services',
+      stateSurface: 'database',
+    },
+    {
+      id: 'http-4',
+      stepNumber: 4,
+      actor: 'API Server',
+      target: 'Client',
+      label: 'Deliver Response & Headers',
+      detail: method === 'HEAD'
+        ? 'API Server returns 200 OK with Content-Length/ETag headers and no response body.'
+        : isHealth
+          ? 'API Server serializes 200 OK with { "status": "healthy" }, Content-Type, and X-Request-Id back to the Client.'
+          : `API Server serializes ${okStatus} with Content-Type, Cache-Control, and X-Request-Id back to the Client.`,
+      whyItMatters: 'Self-descriptive headers drive client caching, retries, and observability.',
+      operation: 'HTTP_RESPONSE',
+      inputPayload: isHealth ? '200 OK · {"status":"healthy"}' : `${okStatus} + Headers`,
+      outputPayload: method === 'HEAD' ? `${okStatus} (No response body)` : okStatus,
+      stateChanges: ['+ Response arrived at Client'],
+      metrics: { 'Sim Total': '4.2 ms' },
+      cameraTarget: 'http-msg',
+      stateSurface: 'success',
+    },
   ];
 }
 
@@ -202,7 +286,7 @@ export function buildModule(seed: ModuleSeed): CurriculumModule {
       `HTTP/1.1 ${method === 'POST' ? '201 Created' : method === 'DELETE' ? '204 No Content' : '200 OK'}\nContent-Type: application/json\n\n{\n  "status": "verified",\n  "endpoint": "${path}"\n}`,
     internalProcessInspection:
       seed.internalProcessInspection ??
-      `During ${seed.modes.developer} Each stage in the ${steps.length}-step ${seed.diagramType} pipeline records its input/output state transition and correlation ID.`,
+      `${seed.modes.developer} Each stage in the ${steps.length}-step ${seed.diagramType} pipeline records its input/output state transition and correlation ID.`,
     commonMistakes: seed.commonMistakes ?? [
       {
         mistake: firstEx ? `Overlooking "${firstEx.title}" invariants` : 'Omitting explicit contract validation',
@@ -259,7 +343,14 @@ export function buildModule(seed: ModuleSeed): CurriculumModule {
     ],
     interviewQuestions: seed.interviewQuestions ?? [
       {
-        question: `What problem does ${seed.title.split('—')[0].trim()} solve, and what trade-offs must an architect consider?`,
+        question:
+          path === '/api/health'
+            ? 'What does the client observe if GET /api/health returns 503 Service Unavailable, and why should health checks avoid heavy writes?'
+            : seed.diagramType === 'auth-flow'
+              ? `In ${seed.title.split('—')[0].trim()}, when should the server return 401 Unauthorized versus 403 Forbidden?`
+              : seed.diagramType === 'cache-behavior'
+                ? `What happens on the wire when a client sends If-None-Match for ${path} and the ETag still matches?`
+                : `In ${seed.title.split('—')[0].trim()}, what breaks without this contract (${seed.whyExistingFail.split('.')[0].toLowerCase()}), and how does ${method} ${path} address it?`,
         answer: `${seed.problemStatement} ${seed.formalDefinition} Architecturally: ${seed.modes.architect}`,
       },
     ],

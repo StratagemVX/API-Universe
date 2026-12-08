@@ -70,24 +70,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const headerRef = useRef<HTMLElement | null>(null);
   const dirTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const dirDialogRef = useRef<HTMLDivElement | null>(null);
+  const dirSearchRef = useRef<HTMLInputElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 720);
     check();
     window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
+    const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return () => window.removeEventListener('resize', check);
   }, []);
 
-  // Escape closes and returns focus to Directory trigger; outside click dismisses
+  // Escape closes and returns focus to Directory trigger; Tab traps focus inside dialog; outside click dismisses
   useEffect(() => {
     if (!menuOpen) return;
+    dirSearchRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         setMenuOpen(false);
         dirTriggerRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Tab' && dirDialogRef.current) {
+        const focusables = Array.from(
+          dirDialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -99,7 +123,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('mousedown', onMouseDown);
-    return () => {
+    const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return () => {
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onMouseDown);
     };
@@ -124,6 +151,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         g.label.toLowerCase().includes(query)
     ),
   })).filter((g) => g.links.length > 0);
+
+  const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--color-background-primary)' }}>
@@ -197,7 +227,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               { href: '/playground', label: 'API Playground' },
             ].map((item) => {
               const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-              return (
+              const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -236,6 +269,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Dismissible Popover Outside Document Flow */}
         {menuOpen && (
           <div
+            ref={dirDialogRef}
             id="platform-directory"
             role="dialog"
             aria-label="Platform directory"
@@ -259,6 +293,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 260px', maxWidth: '420px' }}>
                   <input
+                    ref={dirSearchRef}
                     type="search"
                     aria-label="Filter directory destinations"
                     placeholder="Filter 29 destinations..."
@@ -278,8 +313,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </button>
                   )}
                 </div>
-                <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-                  Esc to close · 29 destinations
+                <span aria-live="polite" style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  Esc to close · {query ? `${matchCount} of ${totalDestinations} matches` : `${totalDestinations} destinations`}
                 </span>
               </div>
 
@@ -299,7 +334,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {filteredGroups.map((group, gi) => {
                     const headingId = `dir-group-mobile-${gi}`;
-                    return (
+                    const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return (
                       <details key={group.label} open={gi === 0 || Boolean(query)} className="paper-panel" style={{ padding: '8px 10px' }}>
                         <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <h2 id={headingId} style={{ margin: 0, fontSize: '12px', fontFamily: 'var(--font-mono)', textTransform: 'uppercase' }}>
@@ -310,7 +348,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <ul aria-labelledby={headingId} style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           {group.links.map((item) => {
                             const active = pathname === item.href;
-                            return (
+                            const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return (
                               <li key={item.href}>
                                 <Link
                                   href={item.href}
@@ -346,7 +387,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="dir-grid">
                   {filteredGroups.map((group, gi) => {
                     const headingId = `dir-group-${gi}`;
-                    return (
+                    const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return (
                       <div key={group.label}>
                         <h2
                           id={headingId}
@@ -366,7 +410,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <ul aria-labelledby={headingId} style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           {group.links.map((item) => {
                             const active = pathname === item.href;
-                            return (
+                            const totalDestinations = NAV_GROUPS.reduce((acc, g) => acc + g.links.length, 0);
+  const matchCount = filteredGroups.reduce((acc, g) => acc + g.links.length, 0);
+
+  return (
                               <li key={item.href}>
                                 <Link
                                   href={item.href}

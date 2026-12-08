@@ -45,7 +45,12 @@ export default function ProjectsPage() {
             className="btn-secondary"
             style={{ minHeight: '34px' }}
           >
-            Related Module #{project.moduleId}{relatedModule ? `: ${relatedModule.title}` : ''}
+            {project.id === 11
+              ? `Shared Foundation Module #${project.moduleId} (also used by Project #2)`
+              : project.id === 12
+                ? `Shared Capstone Module #${project.moduleId} (also used by Project #10)`
+                : `Related Module #${project.moduleId}`}
+            {relatedModule ? `: ${relatedModule.title}` : ''}
           </Link>
         </div>
 

@@ -21,9 +21,9 @@ test.describe('API Universe — Step Engine, 3D World, Backend & Responsive E2E'
     await expect(page.getByText('STEP 1 / 5')).toBeVisible();
 
     // Rapid Next clicks stop cleanly at final step
-    const nextBtn = page.locator('button:has-text("Next:"), button:has-text("Final Step Reached")');
+    const nextBtn = page.locator('button:has-text("Next:")');
     for (let i = 0; i < 6; i++) {
-      if (await nextBtn.isEnabled()) await nextBtn.click();
+      if ((await nextBtn.count()) > 0 && (await nextBtn.isEnabled())) await nextBtn.click();
     }
     await expect(page.getByText('STEP 5 / 5')).toBeVisible();
 
@@ -256,7 +256,7 @@ test.describe('API Universe — Step Engine, 3D World, Backend & Responsive E2E'
     await page.goto('/projects', { waitUntil: 'networkidle' });
     for (let id = 1; id <= 12; id++) {
       await page.getByRole('button', { name: `#${id}`, exact: true }).click();
-      const relHref = await page.getByRole('link', { name: /Related Module #/ }).getAttribute('href');
+      const relHref = await page.getByRole('link', { name: /Related Module #|Shared .* Module #/ }).getAttribute('href');
       expect(relHref).toMatch(/^\/modules\/[a-z0-9-]+$/);
     }
 
@@ -272,5 +272,57 @@ test.describe('API Universe — Step Engine, 3D World, Backend & Responsive E2E'
     await page.goto('/labs/websocket', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Connect WebSocket/i }).click();
     await expect(page.getByText(/Abnormal Closure|unavailable/i).first()).toBeVisible();
+  });
+
+  test('Embedded Module Repair: 4-step GET /api/health keeps 2 stable endpoints, readable labels, truthful hints, method sync & live check', async ({ page }) => {
+    await page.setViewportSize({ width: 1363, height: 936 });
+    await page.goto('/modules/introduction-to-apis', { waitUntil: 'networkidle' });
+
+    const svg = page.locator('svg[role="img"]').first();
+    await expect(svg).toBeVisible();
+    // No native black <title> tooltip inside SVG
+    await expect(svg.locator('title')).toHaveCount(0);
+
+    const viewBoxWidths = [];
+    for (let step = 1; step <= 4; step++) {
+      await expect(page.getByText(`STEP ${step} / 4`)).toBeVisible();
+      // Exactly 2 physical endpoints: Browser Laptop & API Server
+      await expect(svg.locator('[role="button"]')).toHaveCount(2);
+      await expect(svg.getByRole('button', { name: /Browser Laptop/i })).toBeVisible();
+      await expect(svg.getByRole('button', { name: /API Server/i })).toBeVisible();
+      await expect(svg.getByRole('button', { name: /HTTP Message/i })).toHaveCount(0);
+
+      // Footer hint matches actual visible target (API Server), never misleading "Server or Database"
+      await expect(page.getByText('Click API Server to inspect internal pipeline')).toBeVisible();
+
+      const vb = await svg.getAttribute('viewBox');
+      const vbWidth = Number((vb ?? '0 0 0 0').split(/\s+/)[2]);
+      viewBoxWidths.push(vbWidth);
+      expect(vbWidth).toBeLessThan(520);
+
+      // Verify rendered primary label height on screen >= 12px
+      const labelHeight = await svg.locator('text', { hasText: 'API Server' }).first().evaluate((el) => el.getBoundingClientRect().height);
+      expect(labelHeight).toBeGreaterThanOrEqual(12);
+
+      await page.screenshot({ path: `docs/screenshots/module1-step${step}-1363.png` });
+      if (step < 4) {
+        await page.locator('button:has-text("Next:")').click();
+      }
+    }
+
+    // Camera width remains 100% stable across all 4 steps
+    expect(Math.max(...viewBoxWidths) - Math.min(...viewBoxWidths)).toBeLessThanOrEqual(1);
+
+    // Selecting HEAD updates packet, guide, and arrival result (never stale GET)
+    await page.getByLabel('Simulated HTTP Method').selectOption('HEAD');
+    await expect(page.getByRole('heading', { name: 'Construct HEAD /api/health' })).toBeVisible();
+    for (let i = 0; i < 3; i++) {
+      await page.locator('button:has-text("Next:")').click();
+    }
+    await expect(page.getByText('200 OK (0 B)').first()).toBeVisible();
+
+    // Run live request at step 4 shows measured result
+    await page.getByRole('button', { name: /Run live request/i }).click();
+    await expect(page.getByText(/Measured:/i)).toBeVisible();
   });
 });
