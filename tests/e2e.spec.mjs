@@ -328,6 +328,7 @@ test.describe('API Universe — Step Engine, 3D World, Backend & Responsive E2E'
 
   test('Shared Layout Engine: Zero node-node, caption-node, or clipped-node regressions across Network Topology, 17 Visual Lab families, and 7 2.5D layers', async ({ page }) => {
     const assertNoSvgCollisions = async (contextLabel) => {
+      await page.waitForTimeout(560);
       const result = await page.evaluate((lbl) => {
         const svg = document.querySelector('svg[role="img"]');
         if (!svg) return { lbl, error: 'Missing SVG' };
@@ -395,6 +396,20 @@ test.describe('API Universe — Step Engine, 3D World, Backend & Responsive E2E'
         await stepBtns.nth(i).click();
         await assertNoSvgCollisions(`visual-lab:${fam} step ${i + 1}`);
       }
+    }
+
+    // 4. Homepage Guided Lesson 1 (10 steps) & Lesson 2 (10 steps): zero node-node, caption-node, or clipped-node collisions
+    await page.goto('/', { waitUntil: 'networkidle' });
+    for (let i = 1; i <= 10; i++) {
+      await page.getByRole('button', { name: new RegExp(`^Step ${i}:`) }).click();
+      await assertNoSvgCollisions(`home:lesson1 step ${i}`);
+    }
+    await page.getByRole('button', { name: /2\. Latency & Throughput/i }).click();
+    const l2Btns = page.locator('button[aria-label^="Step "]');
+    const l2Count = await l2Btns.count();
+    for (let i = 0; i < l2Count; i++) {
+      await l2Btns.nth(i).click();
+      await assertNoSvgCollisions(`home:lesson2 step ${i + 1}`);
     }
   });
 });

@@ -7,6 +7,7 @@ import { ALL_LEVELS, ALL_MODULES } from '@api-universe/curriculum';
 import { executeApiRequest, type ExecutedResponse } from '@/lib/api';
 import { useLearner } from '@/components/LearnerProvider';
 import { IsometricScene, type IsoSceneEdge, type IsoSceneNode, type IsoTransferAnimation } from './IsometricScene';
+import { resolveExistingCollisions } from './DiagramLayoutEngine';
 
 type StepCategory = 'PROBLEM' | 'MECHANISM' | 'REQUEST' | 'PROCESSING' | 'RESPONSE' | 'OPTIMIZATION' | 'BOTTLENECK' | 'NETWORK' | 'RECAP';
 
@@ -576,7 +577,7 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
     const expCap = serverCount * (1000 / procTimeMs);
     const expUtil = Math.min(99, Math.round((concurrentUsers / Math.max(1, serverCount * 10)) * 100));
     const usersNode = (label = '1,000 users'): IsoSceneNode => ({ id: 'users', kind: 'users', wx: -2.2, wy: 0.8, label });
-    const appServer = (wx: number, wy: number, util: number, label = 'App Server'): IsoSceneNode => ({ id: 'app', kind: 'server', wx, wy, label, utilizationPct: util });
+    const appServer = (wx: number, wy: number, util: number, label = 'App Server', id = 'app'): IsoSceneNode => ({ id, kind: 'server', wx, wy, label, utilizationPct: util });
 
     const beats: Array<{
       id: string;
@@ -678,7 +679,7 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
         tput: '900 req/s',
         util: 32,
         caption: '3× App Servers · 32% util',
-        extraNodes: [appServer(1.2, -1.3, 30, 'App Server #2')],
+        extraNodes: [appServer(1.2, -1.3, 30, 'App Server #2', 'app2')],
         extraEdges: [{ id: 'e-app2', fromId: 'users', toId: 'app', fromSide: 'frontRight', toSide: 'bottomLeft', direction: 'bidirectional' }],
       },
       {
@@ -1109,7 +1110,7 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
 
           {/* Framed Isometric Stage with Upper-Edge HUD + Replay/Pause */}
           <IsometricScene
-            nodes={currentStep.nodes}
+            nodes={resolveExistingCollisions(currentStep.nodes, 30)}
             edges={currentStep.edges}
             activeNodeIds={currentStep.activeNodeIds}
             processingNodeIds={currentStep.processingNodeIds}

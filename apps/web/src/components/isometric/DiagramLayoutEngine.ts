@@ -75,9 +75,9 @@ export function computeNodeScreenBounds(node: NodeLike): LayoutBox {
     y1 = Math.min(y1, topAnchorY - 36);
   }
   if (typeof node.utilizationPct === 'number') {
-    x1 = Math.min(x1, s.x - 32);
-    x2 = Math.max(x2, s.x + 68);
-    y1 = Math.min(y1, topAnchorY - 18);
+    x1 = Math.min(x1, s.x - 36);
+    x2 = Math.max(x2, s.x + 72);
+    y1 = Math.min(y1, topAnchorY - 26);
   }
 
   // Labels
@@ -148,7 +148,7 @@ export function resolveExistingCollisions<T extends NodeLike>(
   if (nodes.length <= 1) return nodes;
   const result = nodes.map((n) => ({ ...n }));
 
-  for (let iter = 0; iter < 36; iter++) {
+  for (let iter = 0; iter < 60; iter++) {
     let moved = false;
     for (let i = 0; i < result.length; i++) {
       for (let j = i + 1; j < result.length; j++) {
