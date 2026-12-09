@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './capstones.js';
 export * from './encyclopedia.js';
+export * from './courseMetadata.js';
 
 import { level01Modules } from './levels/level01.js';
 import { level02Modules } from './levels/level02.js';

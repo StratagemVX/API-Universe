@@ -127,6 +127,51 @@
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-guide: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-progress: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Scoped Well Kept Secrets Illustration Surface Tokens (--wks-*) */
+  /* Ground, paper and labels */
+  --wks-color-21: #FFF1D8;
+  --wks-color-22: #FAF5EE;
+  --wks-color-23: #FFFEF9;
+
+  /* Ink, outlines and rack bodies */
+  --wks-color-1: #182C2A;
+  --wks-color-2: #334544;
+  --wks-color-3: #673512;
+  --wks-color-6: #526260;
+  --wks-color-7: #556B68;
+  --wks-color-11: #9A9286;
+
+  /* Active route and success */
+  --wks-color-4: #176658;
+  --wks-color-16: #CFE3B2;
+  --wks-color-19: #DFF0DE;
+  --wks-color-20: #E4F0E8;
+
+  /* Secondary objects, borders and status */
+  --wks-color-5: #8C4C23;
+  --wks-color-8: #C0392B;
+  --wks-color-9: #B25252;
+  --wks-color-10: #8F877C;
+  --wks-color-14: #FFCD8F;
+  --wks-color-17: #E7DDF5;
+  --wks-color-18: #F6E6C9;
+
+  /* Scoped Shadows */
+  --wks-shadow-sm: rgba(255, 255, 255, 0.7) 0px 1px 0px 0px inset, rgba(80, 60, 35, 0.08) 0px 1px 0px 0px;
+  --wks-shadow-md: rgb(51, 69, 68) 0px 1.5px 0px 0px;
+  --wks-shadow-lg: rgba(255, 255, 255, 0.55) 0px 1px 0px 0px inset, rgb(24, 44, 42) 1.5px 2.5px 0px 0px;
+  --wks-shadow-xl: rgba(255, 255, 255, 0.6) 0px 1px 0px 0px inset, rgb(51, 69, 68) 0px 1.5px 0px 0px;
+  --wks-shadow-5: rgba(80, 60, 35, 0.08) 0px 1px 0px 0px;
+  --wks-shadow-6: rgba(24, 44, 42, 0.04) 0px 3px 10px 0px;
+
+  /* Scoped Motion Aliases */
+  --wks-duration-hover: 150ms;
+  --wks-duration-fade: 250ms;
+  --wks-duration-disclosure: 340ms;
+  --wks-duration-value: 420ms;
+  --wks-duration-stroke: 500ms;
+  --wks-ease-disclosure: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -136,5 +181,10 @@
     --duration-complex: 0ms;
     --duration-deliberate: 0ms;
     --duration-progress: 0ms;
+    --wks-duration-hover: 0ms;
+    --wks-duration-fade: 0ms;
+    --wks-duration-disclosure: 0ms;
+    --wks-duration-value: 0ms;
+    --wks-duration-stroke: 0ms;
   }
 }

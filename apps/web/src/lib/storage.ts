@@ -17,6 +17,14 @@ export interface RequestHistoryItem {
   executedAt: string;
 }
 
+export interface LastLocation {
+  moduleId: number;
+  slug: string;
+  shortTitle: string;
+  activity: 'learn' | 'diagram' | 'try-it' | 'practice' | 'check';
+  stepIndex?: number;
+}
+
 export interface LearnerState {
   completedModules: number[];
   completedExercises: string[];
@@ -28,6 +36,7 @@ export interface LearnerState {
   envVars: Record<string, string>;
   learningMode: 'beginner' | 'developer' | 'architect';
   reducedMotion: boolean;
+  lastLocation?: LastLocation;
 }
 
 const STORAGE_KEY = 'api-universe-learner-v1';

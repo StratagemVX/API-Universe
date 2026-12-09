@@ -2,10 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, ChevronRight, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
-import { ALL_LEVELS, ALL_MODULES } from '@api-universe/curriculum';
+import { ChevronRight, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
 import { executeApiRequest, type ExecutedResponse } from '@/lib/api';
-import { useLearner } from '@/components/LearnerProvider';
+import { CourseLayoutShell } from '@/components/CourseLayoutShell';
 import { IsometricScene, type IsoSceneEdge, type IsoSceneNode, type IsoTransferAnimation } from './IsometricScene';
 import { resolveExistingCollisions } from './DiagramLayoutEngine';
 
@@ -50,10 +49,7 @@ const LESSON_2_OBJECTIVES = [
 ];
 
 export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { initialLesson?: 'request-travels' | 'latency-throughput' }) {
-  const { state, markModuleComplete } = useLearner();
   const [activeLesson, setActiveLesson] = useState<'request-travels' | 'latency-throughput'>(initialLesson);
-  const [courseDrawerOpen, setCourseDrawerOpen] = useState(false);
-  const [expandedLevel, setExpandedLevel] = useState<number>(1);
   const [lesson1Done, setLesson1Done] = useState(false);
 
   // Lesson 1 scenario toggles (single source of truth)
@@ -119,6 +115,7 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
       label: 'Web Server',
       sublabel,
       utilizationPct: util,
+      utilizationLabel: 'CPU',
     });
 
     const dbNode = (wx: number, wy: number, sublabel = 'SELECT * FROM products'): IsoSceneNode => ({
@@ -577,7 +574,7 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
     const expCap = serverCount * (1000 / procTimeMs);
     const expUtil = Math.min(99, Math.round((concurrentUsers / Math.max(1, serverCount * 10)) * 100));
     const usersNode = (label = '1,000 users'): IsoSceneNode => ({ id: 'users', kind: 'users', wx: -2.2, wy: 0.8, label });
-    const appServer = (wx: number, wy: number, util: number, label = 'App Server', id = 'app'): IsoSceneNode => ({ id, kind: 'server', wx, wy, label, utilizationPct: util });
+    const appServer = (wx: number, wy: number, util: number, label = 'App Server', id = 'app'): IsoSceneNode => ({ id, kind: 'server', wx, wy, label, utilizationPct: util, utilizationLabel: 'CPU' });
 
     const beats: Array<{
       id: string;
@@ -892,198 +889,21 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
   const objectives = activeLesson === 'request-travels' ? LESSON_1_OBJECTIVES : LESSON_2_OBJECTIVES;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      {/* Mobile / Tablet Course Drawer Toggle */}
-      <div className="course-mobile-bar">
-        <button
-          type="button"
-          className="btn-secondary"
-          style={{ minHeight: '36px', padding: '4px 12px', fontSize: 'var(--text-caption)' }}
-          onClick={() => setCourseDrawerOpen((o) => !o)}
-        >
-          {courseDrawerOpen ? 'Hide Course Tree' : 'Course Tree & Scenarios'}
-        </button>
-        <span className="badge" style={{ background: 'var(--color-surface-database)' }}>
-          {state.completedModules.length}/120 Modules
-        </span>
-      </div>
-
-      {/* 3-Column Reference Workspace */}
-      <div className="lesson-workspace-grid">
-        {/* LEFT RAIL (~241px on desktop): Course Tree + Scenario Disclosure */}
-        <aside className={`paper-card lesson-left-rail ${courseDrawerOpen ? 'is-open' : ''}`} aria-label="Course navigation">
-          <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', height: '100%' }}>
-            <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
-              01 · Foundations
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{
-                  justifyContent: 'space-between',
-                  textAlign: 'left',
-                  padding: '8px 10px',
-                  minHeight: '38px',
-                  fontSize: '11.5px',
-                  background: activeLesson === 'request-travels' ? 'var(--color-surface-positive)' : undefined,
-                  fontWeight: activeLesson === 'request-travels' ? 700 : 500,
-                }}
-                onClick={() => switchLesson('request-travels')}
-              >
-                <span>1. How an API Request Travels</span>
-                {lesson1Done && <span aria-label="Completed">✓</span>}
-              </button>
-
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{
-                  justifyContent: 'space-between',
-                  textAlign: 'left',
-                  padding: '8px 10px',
-                  minHeight: '38px',
-                  fontSize: '11.5px',
-                  background: activeLesson === 'latency-throughput' ? 'var(--color-surface-positive)' : undefined,
-                  fontWeight: activeLesson === 'latency-throughput' ? 700 : 500,
-                }}
-                onClick={() => switchLesson('latency-throughput')}
-              >
-                <span>2. Latency &amp; Throughput</span>
-              </button>
-            </div>
-
-            {/* Scenario / Experiment Disclosure */}
-            <details className="paper-panel" style={{ padding: '8px 10px' }}>
-              <summary style={{ cursor: 'pointer', fontSize: '11px', fontWeight: 700 }}>
-                {activeLesson === 'request-travels' ? 'Scenario Experiments' : 'Capacity Sliders'}
-              </summary>
-              {activeLesson === 'request-travels' ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ justifyContent: 'space-between', minHeight: '32px', padding: '4px 8px', fontSize: '11px', background: dnsCached ? 'var(--color-surface-positive)' : undefined }}
-                    onClick={() => setDnsCached((v) => !v)}
-                  >
-                    <span>DNS: {dnsCached ? 'Cached (0ms)' : 'Uncached (20ms)'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ justifyContent: 'space-between', minHeight: '32px', padding: '4px 8px', fontSize: '11px', background: connReused ? 'var(--color-surface-positive)' : undefined }}
-                    onClick={() => setConnReused((v) => !v)}
-                  >
-                    <span>Conn: {connReused ? 'Reused (0ms)' : 'Fresh (60ms)'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ justifyContent: 'space-between', minHeight: '32px', padding: '4px 8px', fontSize: '11px', background: cacheHit ? 'var(--color-surface-positive)' : undefined }}
-                    onClick={() => setCacheHit((v) => !v)}
-                  >
-                    <span>Cache: {cacheHit ? 'HIT (Skip DB)' : 'MISS (Query DB)'}</span>
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px', fontSize: '11px' }}>
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                    <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 6px', fontSize: '10px' }} onClick={() => { setConcurrentUsers(1); setServerCount(1); }}>Single User</button>
-                    <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 6px', fontSize: '10px' }} onClick={() => { setConcurrentUsers(24); setServerCount(1); }}>Spike</button>
-                    <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 6px', fontSize: '10px' }} onClick={() => { setConcurrentUsers(24); setServerCount(4); }}>Scale Out</button>
-                  </div>
-                  <label>
-                    Users: <strong>{concurrentUsers}</strong>
-                    <input type="range" min={1} max={32} value={concurrentUsers} onChange={(e) => setConcurrentUsers(Number(e.target.value))} style={{ width: '100%' }} />
-                  </label>
-                  <label>
-                    Servers: <strong>{serverCount}</strong>
-                    <input type="range" min={1} max={6} value={serverCount} onChange={(e) => setServerCount(Number(e.target.value))} style={{ width: '100%' }} />
-                  </label>
-                  <label>
-                    Work: <strong>{procTimeMs} ms</strong>
-                    <input type="range" min={10} max={200} step={10} value={procTimeMs} onChange={(e) => setProcTimeMs(Number(e.target.value))} style={{ width: '100%' }} />
-                  </label>
-                </div>
-              )}
-            </details>
-
-            {/* 12-Level Curriculum Tree */}
-            <div style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: '8px', flex: 1, overflowY: 'auto' }}>
-              <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                CURRICULUM (120 MODULES)
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                {ALL_LEVELS.map((lvl) => {
-                  const isOpen = expandedLevel === lvl.level;
-                  const doneCount = lvl.moduleIds.filter((id) => state.completedModules.includes(id)).length;
-                  const levelModules = ALL_MODULES.filter((m) => m.level === lvl.level);
-                  return (
-                    <div key={lvl.level}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedLevel(isOpen ? 0 : lvl.level)}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          background: 'none',
-                          border: 'none',
-                          padding: '4px 2px',
-                          cursor: 'pointer',
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: '11px',
-                          fontWeight: isOpen ? 700 : 500,
-                          color: 'var(--color-text-primary)',
-                          textAlign: 'left',
-                        }}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                          L{lvl.level}: {lvl.title}
-                        </span>
-                        <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{doneCount}/{lvl.moduleIds.length}</span>
-                      </button>
-                      {isOpen && (
-                        <div style={{ paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '4px' }}>
-                          {levelModules.slice(0, 5).map((m) => (
-                            <Link
-                              key={m.id}
-                              href={`/modules/${m.slug}`}
-                              style={{ fontSize: '10.5px', color: 'var(--color-text-secondary)', padding: '2px 0', textDecoration: 'none' }}
-                            >
-                              {m.id}. {m.title}
-                            </Link>
-                          ))}
-                          <Link href={`/modules?level=${lvl.level}`} style={{ fontSize: '10px', textDecoration: 'underline', color: 'var(--color-text-primary)' }}>
-                            All Level {lvl.level} modules →
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Overall Progress Foot */}
-            <div style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-              <span>Overall Progress</span>
-              <strong>{state.completedModules.length}/120</strong>
-            </div>
-          </div>
-        </aside>
-
-        {/* CENTER STAGE + TIMELINE */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+    <CourseLayoutShell
+      activeTour={activeLesson}
+      onSelectTour={switchLesson}
+      chapterLabel="Visual tours (optional)"
+      lessonTitle={activeLesson === 'request-travels' ? 'How an API Request Travels' : 'Latency & Throughput'}
+    >
+      <div className="viz-player-grid">
+        {/* CENTER STAGE + TIMELINE (flexes wider on desktop) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0, gridColumn: 'span 1' }}>
           {/* Breadcrumb + Mono 30px Title + Metadata */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '0 2px' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-              <span>01 · Foundations / {activeLesson === 'request-travels' ? 'How an API Request Travels' : 'Latency & Throughput'}</span>
+              <span>Visual Tour · {activeLesson === 'request-travels' ? 'How an API Request Travels' : 'Latency & Throughput'}</span>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <span className="badge" style={{ background: 'var(--color-surface-neutral)', padding: '2px 8px' }}>Beginner</span>
+                <span className="badge" style={{ background: 'var(--color-surface-neutral)', padding: '2px 8px' }}>Interactive Tour</span>
                 <span className="badge" style={{ background: 'var(--color-surface-neutral)', padding: '2px 8px' }}>{activeSteps.length} steps</span>
               </div>
             </div>
@@ -1107,6 +927,61 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
                 : 'Watch how concurrency, queueing, tail latency, and capacity shape responsiveness.'}
             </p>
           </div>
+
+          {/* Scenario Experiments / Capacity Sliders moved next to player */}
+          <details className="paper-panel" style={{ padding: '8px 12px' }}>
+            <summary style={{ cursor: 'pointer', fontSize: '12px', fontWeight: 700 }}>
+              {activeLesson === 'request-travels' ? 'Scenario Experiments (DNS Cache, Connection Reuse, Server Cache)' : 'Capacity Sliders (Users, Servers, Work Time)'}
+            </summary>
+            {activeLesson === 'request-travels' ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '11.5px', background: dnsCached ? 'var(--color-surface-positive)' : undefined }}
+                  onClick={() => setDnsCached((v) => !v)}
+                >
+                  DNS: {dnsCached ? 'Cached (0ms)' : 'Uncached (20ms)'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '11.5px', background: connReused ? 'var(--color-surface-positive)' : undefined }}
+                  onClick={() => setConnReused((v) => !v)}
+                >
+                  Conn: {connReused ? 'Reused (0ms)' : 'Fresh (60ms)'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '11.5px', background: cacheHit ? 'var(--color-surface-positive)' : undefined }}
+                  onClick={() => setCacheHit((v) => !v)}
+                >
+                  Cache: {cacheHit ? 'HIT (Skip DB)' : 'MISS (Query DB)'}
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px', marginTop: '8px', fontSize: '11.5px' }}>
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', gridColumn: '1 / -1' }}>
+                  <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 8px', fontSize: '11px' }} onClick={() => { setConcurrentUsers(1); setServerCount(1); }}>Single User</button>
+                  <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 8px', fontSize: '11px' }} onClick={() => { setConcurrentUsers(24); setServerCount(1); }}>Spike</button>
+                  <button type="button" className="btn-secondary" style={{ minHeight: '28px', padding: '2px 8px', fontSize: '11px' }} onClick={() => { setConcurrentUsers(24); setServerCount(4); }}>Scale Out</button>
+                </div>
+                <label>
+                  Users: <strong>{concurrentUsers}</strong>
+                  <input type="range" min={1} max={32} value={concurrentUsers} onChange={(e) => setConcurrentUsers(Number(e.target.value))} style={{ width: '100%' }} />
+                </label>
+                <label>
+                  Servers: <strong>{serverCount}</strong>
+                  <input type="range" min={1} max={6} value={serverCount} onChange={(e) => setServerCount(Number(e.target.value))} style={{ width: '100%' }} />
+                </label>
+                <label>
+                  Work: <strong>{procTimeMs} ms</strong>
+                  <input type="range" min={10} max={200} step={10} value={procTimeMs} onChange={(e) => setProcTimeMs(Number(e.target.value))} style={{ width: '100%' }} />
+                </label>
+              </div>
+            )}
+          </details>
 
           {/* Framed Isometric Stage with Upper-Edge HUD + Replay/Pause */}
           <IsometricScene
@@ -1465,8 +1340,8 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
                 </pre>
               )}
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <Link href="/modules/introduction-to-apis" className="btn-secondary" style={{ minHeight: '30px', padding: '4px 10px', fontSize: '11px' }} onClick={() => markModuleComplete(1)}>
-                  Module 1 Exercises
+                <Link href="/modules/introduction-to-apis" className="btn-primary" style={{ minHeight: '30px', padding: '4px 10px', fontSize: '11px' }}>
+                  Start Lesson 1: What is an API?
                 </Link>
                 <Link href="/playground" className="btn-secondary" style={{ minHeight: '30px', padding: '4px 10px', fontSize: '11px' }}>
                   API Playground
@@ -1476,6 +1351,6 @@ export function ShowcaseWebsiteRequest({ initialLesson = 'request-travels' }: { 
           </details>
         </aside>
       </div>
-    </div>
+    </CourseLayoutShell>
   );
 }

@@ -1,22 +1,26 @@
 'use client';
 
-import React, { use, useState } from 'react';
+import React, { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, CheckCircle2, Play } from 'lucide-react';
-import { getModuleBySlug } from '@api-universe/curriculum';
+import { Bookmark, CheckCircle2, HelpCircle, Play } from 'lucide-react';
+import { ALL_MODULES, getChapterMeta, getModuleById, getModuleBySlug } from '@api-universe/curriculum';
 import { executeApiRequest, type ExecutedResponse } from '@/lib/api';
 import { useLearner } from '@/components/LearnerProvider';
 import { VisualizationEngine } from '@/components/VisualizationEngine';
 import { OfflineTutor } from '@/components/OfflineTutor';
+import { CourseLayoutShell } from '@/components/CourseLayoutShell';
 
 export default function ModuleDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const mod = getModuleBySlug(slug);
-  const { state, setLearningMode, markExerciseComplete, saveQuizScore, toggleBookmark, saveNote } = useLearner();
+  const { state, setLearningMode, markExerciseComplete, saveQuizScore, toggleBookmark, saveNote, setLastLocation } = useLearner();
 
   const [codeTab, setCodeTab] = useState(0);
   const [presetResult, setPresetResult] = useState<ExecutedResponse | null>(null);
   const [presetLoading, setPresetLoading] = useState(false);
+  const [showPredictionAnswer, setShowPredictionAnswer] = useState(false);
+  const activeRequestIdRef = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   // Exercise interactive state
   const [exInputs, setExInputs] = useState<Record<string, string>>({});
@@ -24,20 +28,52 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [quizResult, setQuizResult] = useState<string | null>(null);
 
+  // Reset per-lesson UI state and move focus to new heading on route change
+  useEffect(() => {
+    activeRequestIdRef.current += 1;
+    setPresetResult(null);
+    setPresetLoading(false);
+    setShowPredictionAnswer(false);
+    setQuizResult(null);
+    if (mod) {
+      setLastLocation({
+        moduleId: mod.id,
+        slug: mod.slug,
+        shortTitle: mod.shortTitle ?? mod.title,
+        activity: 'diagram',
+      });
+      headingRef.current?.focus();
+    }
+  }, [slug, mod?.id]);
+
   if (!mod) {
     return (
-      <div className="paper-card" style={{ padding: '24px' }}>
-        <h1 className="editorial-heading">Module Not Found</h1>
-        <p>No curriculum module matches slug &ldquo;{slug}&rdquo;.</p>
-        <Link href="/modules" className="btn-primary">Back to All 120 Modules</Link>
-      </div>
+      <CourseLayoutShell>
+        <div className="paper-card" style={{ padding: '24px' }}>
+          <h1 className="editorial-heading">Lesson Not Found</h1>
+          <p>No curriculum lesson matches slug &ldquo;{slug}&rdquo;.</p>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
+            <Link href="/modules/introduction-to-apis" className="btn-primary">Start Lesson 1</Link>
+            <Link href="/modules" className="btn-secondary">Browse All 120 Lessons</Link>
+          </div>
+        </div>
+      </CourseLayoutShell>
     );
   }
 
+  const chapterMeta = getChapterMeta(mod.level);
+  const chapterModules = ALL_MODULES.filter((m) => m.level === mod.level);
+  const lessonInChapter = Math.max(1, chapterModules.findIndex((m) => m.id === mod.id) + 1);
+  const prevMod = mod.id > 1 ? getModuleById(mod.id - 1) : undefined;
+  const nextMod = mod.nextModuleSlug ? getModuleBySlug(mod.nextModuleSlug) : undefined;
+  const nextChapterMeta = nextMod && nextMod.level !== mod.level ? getChapterMeta(nextMod.level) : undefined;
+
   const isBookmarked = state.bookmarks.includes(mod.id);
   const isCompleted = state.completedModules.includes(mod.id);
+  const completedCount = state.completedModules.length;
 
   const runLivePreset = async () => {
+    const reqId = ++activeRequestIdRef.current;
     setPresetLoading(true);
     const res = await executeApiRequest({
       method: mod.liveRequestPreset.method,
@@ -45,6 +81,8 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
       headers: mod.liveRequestPreset.headers,
       body: mod.liveRequestPreset.body ? JSON.stringify(mod.liveRequestPreset.body) : undefined,
     });
+    // Discard stale responses when active run or lesson changes
+    if (reqId !== activeRequestIdRef.current) return;
     setPresetResult(res);
     setPresetLoading(false);
   };
@@ -122,33 +160,116 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
   };
 
   return (
-    <article style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Header */}
-      <header className="paper-card" style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span className="badge" style={{ background: 'var(--color-surface-processing)' }}>
-              Level {mod.level}: {mod.levelTitle}
+    <CourseLayoutShell
+      activeModuleId={mod.id}
+      chapterLabel={`${chapterMeta.code}. ${chapterMeta.shortName}`}
+      lessonTitle={mod.shortTitle ?? mod.title}
+    >
+    <article style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Compact Top Breadcrumb + Title Bar */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '0 2px' }}>
+        <nav aria-label="Breadcrumb" style={{ fontSize: 'var(--text-caption)', color: 'var(--color-text-secondary)', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+          <Link href="/roadmap" style={{ textDecoration: 'underline' }}>Course</Link>
+          <span aria-hidden="true">›</span>
+          <span>{chapterMeta.code}. {chapterMeta.shortName}</span>
+          <span aria-hidden="true">›</span>
+          <strong style={{ color: 'var(--color-text-primary)' }}>
+            {String(mod.id).padStart(2, '0')}. {mod.shortTitle ?? mod.title}
+          </strong>
+        </nav>
+
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="badge" style={{ background: 'var(--color-surface-processing)' }}>
+            Lesson {lessonInChapter} of {chapterModules.length}
+          </span>
+          <span className="badge">Module {mod.id}/120</span>
+          <span className="badge">{mod.difficulty}</span>
+          {isCompleted && (
+            <span className="badge" style={{ background: 'var(--color-surface-success)' }}>
+              <CheckCircle2 size={13} style={{ marginRight: '4px' }} /> Completed
             </span>
-            <span className="badge">Module {mod.id}/120</span>
-            <span className="badge">{mod.difficulty}</span>
-            {isCompleted && (
-              <span className="badge" style={{ background: 'var(--color-surface-success)' }}>
-                <CheckCircle2 size={13} style={{ marginRight: '4px' }} /> Completed
-              </span>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-secondary" style={{ minHeight: '36px' }} onClick={() => toggleBookmark(mod.id)}>
-              <Bookmark size={15} /> {isBookmarked ? 'Bookmarked' : 'Bookmark'}
-            </button>
-          </div>
+          )}
+          <button type="button" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px' }} onClick={() => toggleBookmark(mod.id)}>
+            <Bookmark size={14} /> {isBookmarked ? 'Bookmarked' : 'Bookmark'}
+          </button>
         </div>
+      </div>
 
-        <h1 className="editorial-heading" style={{ fontSize: 'clamp(1.6rem, 3.5vw, 2.2rem)', margin: '0 0 12px' }}>
+      {/* 1. Interactive 2.5D Diagram First at the Top of the Webpage */}
+      <div id="section-diagram">
+        <VisualizationEngine
+          title={mod.title}
+          moduleSlug={mod.slug}
+          diagramType={mod.diagramType}
+          steps={mod.diagramSteps}
+          defaultMethod={mod.liveRequestPreset.method}
+          presetPath={mod.liveRequestPreset.path}
+          liveResult={presetResult}
+          liveLoading={presetLoading}
+          onRunLiveRequest={runLivePreset}
+        />
+      </div>
+
+      {/* 2. Lesson Overview, Predict First, Objectives & Depth Mode Below Diagram */}
+      <header className="paper-card" style={{ padding: '20px' }}>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="editorial-heading"
+          style={{ fontSize: 'clamp(1.6rem, 3.5vw, 2.2rem)', margin: '0 0 8px', outline: 'none' }}
+        >
           {mod.title}
         </h1>
+        <p style={{ margin: '0 0 12px', color: 'var(--color-text-secondary)', fontSize: 'var(--text-label)' }}>
+          {mod.simpleExplanation}
+        </p>
+
+        {/* Lesson Entry: Prediction Question + Learning Objectives */}
+        {(mod.predictionQuestion || mod.learningObjectives) && (
+          <div
+            className="paper-panel"
+            style={{
+              marginBottom: '12px',
+              padding: '12px 14px',
+              background: 'var(--wks-color-21, #FFF1D8)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: '12px',
+            }}
+          >
+            {mod.predictionQuestion && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '12.5px', marginBottom: '4px' }}>
+                  <HelpCircle size={14} /> Predict first
+                </div>
+                <p style={{ margin: '0 0 8px', fontSize: 'var(--text-label)' }}>{mod.predictionQuestion.question}</p>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ minHeight: '30px', padding: '4px 10px', fontSize: '12px' }}
+                  onClick={() => setShowPredictionAnswer((v) => !v)}
+                >
+                  {showPredictionAnswer ? 'Hide answer' : 'Show answer'}
+                </button>
+                {showPredictionAnswer && (
+                  <p style={{ margin: '8px 0 0', padding: '8px 10px', background: 'var(--wks-color-23, #FFFEF9)', borderRadius: '6px', border: '1px solid var(--color-border-subtle)', fontSize: '12.5px' }}>
+                    {mod.predictionQuestion.answer}
+                  </p>
+                )}
+              </div>
+            )}
+            {mod.learningObjectives && mod.learningObjectives.length > 0 && (
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '12.5px', marginBottom: '4px' }}>What you will be able to do</div>
+                <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                  {mod.learningObjectives.map((obj, idx) => (
+                    <li key={idx}>{obj}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Explanation Mode Switcher */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -177,29 +298,15 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
         {/* Quick Section Jump Links */}
         <nav aria-label="Module sections" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
           <a href="#section-diagram" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Diagram</a>
-          <a href="#section-live-request" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Run request</a>
-          <a href="#section-exercises" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Exercises</a>
-          <a href="#section-quiz" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Knowledge check</a>
+          <a href="#section-learn" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Learn</a>
+          <a href="#section-live-request" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Try it</a>
+          <a href="#section-exercises" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Practice</a>
+          <a href="#section-quiz" className="btn-secondary" style={{ minHeight: '32px', padding: '4px 10px', fontSize: 'var(--text-caption)' }}>Check</a>
         </nav>
       </header>
 
-      {/* Interactive Diagram-First Workspace */}
-      <div id="section-diagram">
-        <VisualizationEngine
-          title={mod.title}
-          moduleSlug={mod.slug}
-          diagramType={mod.diagramType}
-          steps={mod.diagramSteps}
-          defaultMethod={mod.liveRequestPreset.method}
-          presetPath={mod.liveRequestPreset.path}
-          liveResult={presetResult}
-          liveLoading={presetLoading}
-          onRunLiveRequest={runLivePreset}
-        />
-      </div>
-
       {/* Problem, Why Existing Fail, Simple, Analogy, Formal */}
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
+      <section id="section-learn" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
         <div className="paper-card" style={{ padding: '16px' }}>
           <h2 className="editorial-heading" style={{ margin: '0 0 8px', fontSize: '1.25rem' }}>What Real-World Problem Exists?</h2>
           <p style={{ margin: '0 0 12px' }}>{mod.problemStatement}</p>
@@ -453,14 +560,32 @@ export default function ModuleDetailPage({ params }: { params: Promise<{ slug: s
 
       <OfflineTutor module={mod} />
 
-      <nav aria-label="Module sequence navigation" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-        <Link href="/modules" className="btn-secondary">← All 120 Modules</Link>
-        {mod.nextModuleSlug && (
-          <Link href={`/modules/${mod.nextModuleSlug}`} className="btn-primary">
-            Next Module →
+      <nav aria-label="Module sequence navigation" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+        {prevMod ? (
+          <Link href={`/modules/${prevMod.slug}`} className="btn-secondary">
+            ← Previous · {prevMod.shortTitle ?? prevMod.title}
           </Link>
+        ) : (
+          <Link href="/" className="btn-secondary">← Guided tour</Link>
+        )}
+
+        {nextMod ? (
+          <Link href={`/modules/${nextMod.slug}`} className="btn-primary">
+            {nextChapterMeta
+              ? `Next chapter · ${nextChapterMeta.shortName} — ${nextMod.shortTitle ?? nextMod.title} →`
+              : `Next lesson · ${nextMod.shortTitle ?? nextMod.title} →`}
+          </Link>
+        ) : (
+          <div className="paper-panel" style={{ padding: '12px 16px', background: 'var(--wks-color-19, #DFF0DE)', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+            <div>
+              <strong>Course Finale (120 of 120):</strong> {completedCount}/120 lessons validated.
+            </div>
+            <Link href="/projects" className="btn-primary">Capstone Review</Link>
+            <Link href="/progress" className="btn-secondary">Progress Dashboard</Link>
+          </div>
         )}
       </nav>
     </article>
+    </CourseLayoutShell>
   );
 }

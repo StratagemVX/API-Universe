@@ -131,9 +131,15 @@ export interface CurriculumModule {
   level: number;
   levelTitle: string;
   title: string;
+  shortTitle?: string;
   difficulty: DifficultyLevel;
   estimatedMinutes: number;
   prerequisites: number[];
+  predictionQuestion?: {
+    question: string;
+    answer: string;
+  };
+  learningObjectives?: string[];
 
   // 24-Point Educational Progression
   problemStatement: string;

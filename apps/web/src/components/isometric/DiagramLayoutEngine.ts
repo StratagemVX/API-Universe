@@ -17,6 +17,7 @@ export interface NodeLike {
   sublabel?: string;
   topPill?: string;
   personPill?: string;
+  labelPlacement?: 'bottom' | 'top' | 'right';
   utilizationPct?: number;
   processing?: boolean;
 }
@@ -76,32 +77,43 @@ export function computeNodeScreenBounds(node: NodeLike): LayoutBox {
   }
   if (typeof node.utilizationPct === 'number') {
     x1 = Math.min(x1, s.x - 36);
-    x2 = Math.max(x2, s.x + 72);
+    x2 = Math.max(x2, s.x + 66);
     y1 = Math.min(y1, topAnchorY - 26);
   }
 
   // Labels
-  if (node.kind === 'database') {
-    const dbLabelW = Math.max(74, node.label.length * 7.4 + 16);
-    x2 = Math.max(x2, s.x + 42 + dbLabelW);
+  if (node.kind === 'database' && node.labelPlacement !== 'top') {
+    const dbLabelW = Math.max(82, node.label.length * 7.8 + 18);
+    x2 = Math.max(x2, s.x + 44 + dbLabelW);
     y1 = Math.min(y1, s.y - 26);
     if (node.sublabel) {
-      const subW = Math.max(136, node.sublabel.length * 7.4 + 28);
+      const subW = Math.max(140, node.sublabel.length * 7.6 + 28);
       x1 = Math.min(x1, s.x - subW / 2);
       x2 = Math.max(x2, s.x + subW / 2);
       y2 = Math.max(y2, bottomAnchorY + 32);
     }
   } else if (node.personPill) {
-    const pw = Math.max(60, node.personPill.length * 8 + 28);
+    const pw = Math.max(64, node.personPill.length * 8.4 + 28);
     x1 = Math.min(x1, s.x - pw / 2);
     x2 = Math.max(x2, s.x + pw / 2);
-    y2 = Math.max(y2, bottomAnchorY + 26);
+    y2 = Math.max(y2, bottomAnchorY + 28);
   } else {
-    const lw = Math.max(124, Math.max(node.label.length, (node.sublabel ?? '').length) * 7.6 + 28);
+    const lw = Math.max(128, Math.max(node.label.length, (node.sublabel ?? '').length) * 7.8 + 28);
     const lh = node.sublabel ? 36 : 24;
-    x1 = Math.min(x1, s.x - lw / 2);
-    x2 = Math.max(x2, s.x + lw / 2);
-    y2 = Math.max(y2, bottomAnchorY + 4 + lh);
+    if (node.labelPlacement === 'top') {
+      const topY = topAnchorY - (node.sublabel ? 44 : 32);
+      x1 = Math.min(x1, s.x - lw / 2);
+      x2 = Math.max(x2, s.x + lw / 2);
+      y1 = Math.min(y1, topY);
+    } else if (node.labelPlacement === 'right') {
+      x2 = Math.max(x2, s.x + 46 + lw);
+      y1 = Math.min(y1, s.y - 12);
+      y2 = Math.max(y2, s.y - 12 + lh);
+    } else {
+      x1 = Math.min(x1, s.x - lw / 2);
+      x2 = Math.max(x2, s.x + lw / 2);
+      y2 = Math.max(y2, bottomAnchorY + 4 + lh);
+    }
   }
 
   return { x1, y1, x2, y2 };

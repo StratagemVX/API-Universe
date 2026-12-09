@@ -12,6 +12,7 @@ import type {
   MistakeItem,
   QuizQuestion,
 } from '../types.js';
+import { MODULE_SHORT_TITLES } from '../courseMetadata.js';
 
 export interface ModuleSeed {
   id: number;
@@ -19,9 +20,15 @@ export interface ModuleSeed {
   level: number;
   levelTitle: string;
   title: string;
+  shortTitle?: string;
   difficulty: DifficultyLevel;
   estimatedMinutes?: number;
   prerequisites?: number[];
+  predictionQuestion?: {
+    question: string;
+    answer: string;
+  };
+  learningObjectives?: string[];
   problemStatement: string;
   whyExistingFail: string;
   simpleExplanation: string;
@@ -81,7 +88,7 @@ function generateTopicDiagramSteps(seed: ModuleSeed): DiagramStep[] {
       { id: 'net-1', stepNumber: 1, actor: 'Application', target: 'Transport (TCP/QUIC)', label: 'Segment Application Payload', detail: 'Large JSON payload is divided into MTU-sized segments (~1460B) with sequence numbers.', whyItMatters: 'Segmentation lets shared links interleave traffic fairly.', operation: 'SEGMENT', inputPayload: '4,200B HTTP Payload', outputPayload: '3 TCP Segments (SEQ 1..3)', stateChanges: ['+ 3 numbered segments created'], metrics: { Segments: '3', Overhead: '60 B' }, cameraTarget: 'internet', stateSurface: 'processing' },
       { id: 'net-2', stepNumber: 2, actor: 'Transport (TCP/QUIC)', target: 'Network Router', label: 'IP Encapsulation & Hop 1', detail: 'IP header (src/dst IP) wraps each segment into an IP packet forwarded by local router.', whyItMatters: 'Routers inspect only the IP header, never the application payload.', operation: 'IP_FORWARD', inputPayload: 'IP Packet #1 (TTL 64)', outputPayload: 'Forwarded -> IXP', stateChanges: ['+ Hop 1 Router', 'TTL: 64 -> 63'], metrics: { Hops: '1', RTT: '4 ms' }, cameraTarget: 'internet', stateSurface: 'neutral' },
       { id: 'net-3', stepNumber: 3, actor: 'Network Router', target: 'Backbone Router', label: 'Multi-Hop Autonomous Routing', detail: 'Packets traverse BGP autonomous systems; packet #2 may take an alternate path.', whyItMatters: 'Packet switching routes around link failures dynamically.', operation: 'BGP_ROUTE', inputPayload: 'Packets #1, #2, #3', outputPayload: 'Arriving out-of-order (#1, #3, #2)', stateChanges: ['+ Backbone AS hop', 'Out-of-order arrival simulated'], metrics: { Hops: '6', RTT: '18 ms' }, cameraTarget: 'internet', stateSurface: 'warning' },
-      { id: 'net-4', stepNumber: 4, actor: 'Backbone Router', target: 'Receiver Transport', label: 'Reassembly & Acknowledgment', detail: 'Receiver transport buffers #3 until #2 arrives, reassembles in order, and sends ACK.', whyItMatters: 'TCP guarantees ordered byte delivery; UDP skips reassembly for lower latency.', operation: 'REASSEMBLE_ACK', inputPayload: 'Segments #1, #3, #2', outputPayload: 'ACK 4201 -> Ordered Stream', stateChanges: ['+ Reassembled 4,200B stream', '+ ACK sent'], metrics: { Hops: '6', RTT: '24 ms', Loss: '0%' }, cameraTarget: 'services', stateSurface: 'success' },
+      { id: 'net-4', stepNumber: 4, actor: 'Backbone Router', target: 'Receiver Transport', label: 'Reassembly & Acknowledgment', detail: 'Receiver transport buffers #3 until #2 arrives, reassembles in order, and sends ACK.', whyItMatters: 'TCP guarantees ordered byte delivery; UDP skips reassembly for lower latency.', operation: 'Reassemble segments in order & send ACK', inputPayload: 'Segments #1, #3, #2', outputPayload: 'ACK 4201 · 4,200 bytes in order', stateChanges: ['+ Reassembled 4,200B stream', '+ ACK 4201 sent'], metrics: { Hops: '6', RTT: '24 ms', Loss: '0%' }, cameraTarget: 'services', stateSurface: 'success' },
     ];
   }
 
@@ -253,9 +260,19 @@ export function buildModule(seed: ModuleSeed): CurriculumModule {
     level: seed.level,
     levelTitle: seed.levelTitle,
     title: seed.title,
+    shortTitle: seed.shortTitle ?? MODULE_SHORT_TITLES[seed.id] ?? seed.title,
     difficulty: seed.difficulty,
     estimatedMinutes: seed.estimatedMinutes ?? 25,
     prerequisites: seed.prerequisites ?? (seed.id > 1 ? [seed.id - 1] : []),
+    predictionQuestion: seed.predictionQuestion ?? {
+      question: `Before running the diagram: in ${seed.title.split('—')[0].trim()}, what breaks if you skip this mechanism?`,
+      answer: `${seed.whyExistingFail} ${seed.simpleExplanation}`,
+    },
+    learningObjectives: seed.learningObjectives ?? [
+      `Trace how ${seed.title.split('—')[0].trim()} operates step-by-step in the 2.5D diagram`,
+      firstEx ? firstEx.objective : `Execute ${method} ${path} and inspect the live response`,
+      `Verify understanding with the interactive exercise and knowledge check`,
+    ],
     problemStatement: seed.problemStatement,
     whyExistingFail: seed.whyExistingFail,
     simpleExplanation: seed.simpleExplanation,
@@ -346,8 +363,10 @@ export function buildModule(seed: ModuleSeed): CurriculumModule {
         question:
           path === '/api/health'
             ? 'What does the client observe if GET /api/health returns 503 Service Unavailable, and why should health checks avoid heavy writes?'
-            : seed.diagramType === 'auth-flow'
-              ? `In ${seed.title.split('—')[0].trim()}, when should the server return 401 Unauthorized versus 403 Forbidden?`
+            : seed.slug.includes('http-vs-https') || seed.slug.includes('tls')
+              ? 'What does HTTPS protect on the wire, and how does a TLS certificate help the client establish the server’s identity?'
+              : seed.diagramType === 'auth-flow'
+                ? `In ${seed.title.split('—')[0].trim()}, when should the server return 401 Unauthorized versus 403 Forbidden?`
               : seed.diagramType === 'cache-behavior'
                 ? `What happens on the wire when a client sends If-None-Match for ${path} and the ETag still matches?`
                 : `In ${seed.title.split('—')[0].trim()}, what breaks without this contract (${seed.whyExistingFail.split('.')[0].toLowerCase()}), and how does ${method} ${path} address it?`,

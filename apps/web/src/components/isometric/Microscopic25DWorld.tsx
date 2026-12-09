@@ -56,7 +56,7 @@ const LAYERS: LayerDefinition[] = [
     nodes: [
       { id: 'l2-client', kind: 'laptop', wx: -3.0, wy: 1.3, label: 'Client', sublabel: 'HTTPS/2' },
       { id: 'l2-gw', kind: 'gateway', wx: -0.8, wy: -1.4, label: 'API Gateway', sublabel: 'Auth + Quota' },
-      { id: 'l2-srv', kind: 'server', wx: 1.0, wy: 1.3, label: 'Backend Service', sublabel: ':4000', utilizationPct: 42 },
+      { id: 'l2-srv', kind: 'server', wx: 1.0, wy: 1.3, label: 'Backend Service', sublabel: ':4000', utilizationPct: 42, utilizationLabel: 'CPU' },
       { id: 'l2-db', kind: 'database', wx: 3.3, wy: -1.3, label: 'Database', sublabel: 'SQLite/PG' },
     ],
     edges: [
@@ -270,8 +270,8 @@ export function Microscopic25DWorld() {
       {/* Spacious 2.5D Isometric Canvas + Contextual Inspector */}
       <div className="viz-player-grid">
         <IsometricScene
-          nodes={resolveExistingCollisions(current.nodes, 34)}
-          edges={current.edges}
+          nodes={resolveExistingCollisions(current.nodes, 36)}
+          edges={current.edges.map((e) => ({ fromSide: 'frontRight' as const, toSide: 'bottomLeft' as const, ...e }))}
           activeNodeIds={current.activeNodeIds}
           activeEdgeIds={current.activeEdgeIds}
           transfers={current.transfers}

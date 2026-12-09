@@ -27,7 +27,30 @@ export const level01Modules: CurriculumModule[] = [
       architect: 'APIs are organizational and technical boundaries that enforce information hiding, independent deployability, contract versioning, and blast-radius isolation across distributed systems.',
     },
     diagramType: 'client-server',
+    predictionQuestion: {
+      question: 'You open a weather app. Where does the temperature come from — which part asks for the data and which part provides it?',
+      answer: 'Your phone or browser (the client) sends a request over the network; a remote weather API server checks its database or sensor feed and returns the temperature in a structured response.',
+    },
+    learningObjectives: [
+      'Distinguish the client (asker) from the API server (provider) in a request-response exchange',
+      'Trace GET /api/health from laptop request to route match, handler, and 200 OK response',
+      'Run the live health request and identify both the HTTP status code and status field',
+    ],
     liveRequestPreset: { method: 'GET', path: '/api/health', description: 'Send your first real API request to check the educational server health.' },
+    quiz: [
+      {
+        id: 'q-1-1',
+        question: 'In the GET /api/health exchange, which part sent the request and what evidence shows the server responded?',
+        options: [
+          'The client (laptop) sent GET /api/health, and the 200 OK status with {"status":"healthy"} proves the server responded.',
+          'The database initiated the request and returned raw SQLite table files.',
+          'The router answered the request directly without reaching the API server.',
+          'The browser guessed the temperature locally without using a network contract.',
+        ],
+        correctIndex: 0,
+        explanation: 'The client initiates the request to /api/health; the API server matches the route, runs the health handler, and returns 200 OK with {"status":"healthy"}.',
+      },
+    ],
     exercises: [
       {
         id: 'ex-1-1', moduleId: 1, category: 'execute-request',
@@ -272,6 +295,15 @@ export const level01Modules: CurriculumModule[] = [
       architect: 'Terminate TLS 1.3 at the edge/load balancer, use automated certificate rotation (ACME), and consider mTLS for zero-trust service-to-service traffic.',
     },
     diagramType: 'auth-flow',
+    predictionQuestion: {
+      question: 'On public Wi-Fi, what does HTTPS protect on the wire and how does a TLS certificate help establish the server’s identity?',
+      answer: 'HTTPS encrypts headers, URLs, and payloads so eavesdroppers cannot read or tamper with them; the server’s TLS certificate, signed by a trusted Certificate Authority, proves the server owns the domain.',
+    },
+    learningObjectives: [
+      'Explain why plain HTTP exposes headers, paths, and credentials on shared networks',
+      'Describe how TLS encryption protects confidentiality and integrity in transit',
+      'Verify how a TLS certificate binds a public key to a verified server identity',
+    ],
     liveRequestPreset: { method: 'POST', path: '/api/v1/auth/login', body: { email: 'student@apiuniverse.dev', password: 'Password123!' }, description: 'Understand why login payloads must always travel over HTTPS in production.' },
     exercises: [
       {

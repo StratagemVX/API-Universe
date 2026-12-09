@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { DEFAULT_STATE, loadLearnerState, saveLearnerState, type LearnerState, type RequestHistoryItem, type SavedRequest } from '@/lib/storage';
+import { DEFAULT_STATE, loadLearnerState, saveLearnerState, type LastLocation, type LearnerState, type RequestHistoryItem, type SavedRequest } from '@/lib/storage';
 
 interface LearnerContextValue {
   state: LearnerState;
@@ -15,6 +15,7 @@ interface LearnerContextValue {
   setEnvVar: (key: string, val: string) => void;
   setLearningMode: (mode: 'beginner' | 'developer' | 'architect') => void;
   setReducedMotion: (val: boolean) => void;
+  setLastLocation: (loc: LastLocation) => void;
   resetProgress: () => void;
 }
 
@@ -72,6 +73,17 @@ export function LearnerProvider({ children }: { children: React.ReactNode }) {
       update((prev) => ({ ...prev, envVars: { ...prev.envVars, [key]: val } })),
     setLearningMode: (learningMode) => update((prev) => ({ ...prev, learningMode })),
     setReducedMotion: (reducedMotion) => update((prev) => ({ ...prev, reducedMotion })),
+    setLastLocation: (lastLocation) =>
+      update((prev) => {
+        if (
+          prev.lastLocation?.moduleId === lastLocation.moduleId &&
+          prev.lastLocation?.activity === lastLocation.activity &&
+          prev.lastLocation?.stepIndex === lastLocation.stepIndex
+        ) {
+          return prev;
+        }
+        return { ...prev, lastLocation };
+      }),
     resetProgress: () =>
       update(() => {
         saveLearnerState(DEFAULT_STATE);

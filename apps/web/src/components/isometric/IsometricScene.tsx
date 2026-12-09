@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { buildIsoConnectionPath, isoProject, type WorldPoint } from './projection';
-import { getNodePortWorld, IsometricNode, type IsometricNodeKind } from './IsometricIcons';
+import { getNodePortWorld, IsometricNode, type IsometricNodeKind, type TransportSlot } from './IsometricIcons';
 import {
   computeBoundsViewBox,
   computeNodeScreenBounds,
@@ -20,7 +20,10 @@ export interface IsoSceneNode {
   topPill?: string;
   topPillTone?: 'neutral' | 'success' | 'warning';
   personPill?: string;
+  labelPlacement?: 'bottom' | 'top' | 'right';
+  transportSlots?: TransportSlot[];
   utilizationPct?: number;
+  utilizationLabel?: string;
 }
 
 export interface IsoSceneEdge {
@@ -40,8 +43,10 @@ export interface IsoSceneEdge {
 export interface IsoTransferAnimation {
   edgeId: string;
   direction: 'forward' | 'reverse';
-  markerKind: 'request' | 'response' | 'handshake' | 'error';
+  markerKind: 'request' | 'response' | 'handshake' | 'error' | 'ack';
   label: string;
+  /** Short token label that travels with the packet (e.g. #1, #2, #3, ACK) */
+  tokenLabel?: string;
   /** Normalized phase window [0..1] within the step cycle */
   startAt?: number;
   endAt?: number;
@@ -63,6 +68,7 @@ interface IsometricSceneProps {
   replayKey?: number;
   durationMs?: number;
   loop?: boolean;
+  disableBuiltinZoom?: boolean;
   stageTitle?: string;
   stageDescription?: string;
   stageHeight?: string;
@@ -93,6 +99,7 @@ export function IsometricScene({
   replayKey = 0,
   durationMs = 2600,
   loop = true,
+  disableBuiltinZoom = false,
   stageTitle = 'Isometric API Architecture Diagram',
   stageDescription = 'Interactive 2.5D architectural diagram showing devices, ports, routes, and animated request/response traffic.',
   stageHeight = 'clamp(430px, 58vh, 660px)',
@@ -107,7 +114,7 @@ export function IsometricScene({
 }: IsometricSceneProps) {
   const pathRefs = useRef<Record<string, SVGPathElement | null>>({});
   const progressRef = useRef(0);
-  const [markerDots, setMarkerDots] = useState<Array<{ key: string; x: number; y: number; markerKind: IsoTransferAnimation['markerKind'] }>>([]);
+  const [markerDots, setMarkerDots] = useState<Array<{ key: string; x: number; y: number; markerKind: IsoTransferAnimation['markerKind']; tokenLabel?: string }>>([]);
   const [zoomedSubsystem, setZoomedSubsystem] = useState<'server' | 'database' | null>(null);
 
   const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
@@ -175,7 +182,7 @@ export function IsometricScene({
     }
 
     const computeDotsAt = (cycleT: number) => {
-      const next: Array<{ key: string; x: number; y: number; markerKind: IsoTransferAnimation['markerKind'] }> = [];
+      const next: Array<{ key: string; x: number; y: number; markerKind: IsoTransferAnimation['markerKind']; tokenLabel?: string }> = [];
       for (let ti = 0; ti < transfers.length; ti++) {
         const tr = transfers[ti];
         const el = pathRefs.current[tr.edgeId];
@@ -192,10 +199,16 @@ export function IsometricScene({
         for (let di = 0; di < count; di++) {
           const staggered = count === 1 ? localT : (localT * 1.45 - di * 0.16);
           if (staggered < 0 || staggered > 1) continue;
-          const eased = staggered < 0.5 ? 2 * staggered * staggered : 1 - Math.pow(-2 * staggered + 2, 2) / 2;
-          const dist = tr.direction === 'forward' ? eased * len : (1 - eased) * len;
+          // Constant travel speed along the path (no mid-flight easing)
+          const dist = tr.direction === 'forward' ? staggered * len : (1 - staggered) * len;
           const pt = el.getPointAtLength(dist);
-          next.push({ key: `${tr.edgeId}-${ti}-${di}`, x: pt.x, y: pt.y, markerKind: tr.markerKind });
+          next.push({
+            key: `${tr.edgeId}-${ti}-${di}`,
+            x: pt.x,
+            y: pt.y,
+            markerKind: tr.markerKind,
+            tokenLabel: tr.tokenLabel,
+          });
         }
       }
       return next;
@@ -305,7 +318,33 @@ export function IsometricScene({
         : 'Follow the animated route and step controls';
 
   return (
-    <div style={{ position: 'relative', background: '#F7EFE4', border: '1px solid #5F584F', borderRadius: '8px', overflow: 'hidden' }}>
+    <div
+      style={{
+        position: 'relative',
+        backgroundColor: 'var(--wks-color-22, #FAF5EE)',
+        backgroundImage: 'radial-gradient(rgba(24, 44, 42, 0.11) 0.9px, transparent 0.9px)',
+        backgroundSize: '18px 18px',
+        border: '1px solid var(--wks-color-10, #8F877C)',
+        borderRadius: '8px',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        aria-live="polite"
+        style={{
+          position: 'absolute',
+          width: '1px',
+          height: '1px',
+          padding: 0,
+          margin: '-1px',
+          overflow: 'hidden',
+          clip: 'rect(0, 0, 0, 0)',
+          whiteSpace: 'nowrap',
+          border: 0,
+        }}
+      >
+        {stageTitle}: {stageDescription}
+      </div>
       {/* Upper Stage HUD Overlay */}
       {hudOverlay && (
         <div style={{ position: 'relative', zIndex: 3, padding: '8px 10px 0' }}>
@@ -416,38 +455,47 @@ export function IsometricScene({
           })}
         </g>
 
-        {/* Moving Transfer Markers (radius 4.3, no attached text badges!) */}
-        <g className="iso-transfers">
+        {/* Moving Transfer Markers (upright envelopes/tokens, optional packet number) */}
+        <g className="iso-transfers" pointerEvents="none">
           {markerDots.map((dot) => {
             if (dot.markerKind === 'handshake') {
               return (
-                <circle
-                  key={dot.key}
-                  cx={dot.x}
-                  cy={dot.y}
-                  r="4.3"
-                  fill="#F7EFE4"
-                  stroke="#2F8A43"
-                  strokeWidth="2"
-                />
+                <g key={dot.key} transform={`translate(${dot.x}, ${dot.y})`}>
+                  <circle cx="0" cy="0" r="5" fill="var(--wks-color-23, #FFFEF9)" stroke="var(--wks-color-4, #176658)" strokeWidth="2" />
+                </g>
+              );
+            }
+            if (dot.markerKind === 'ack') {
+              return (
+                <g key={dot.key} transform={`translate(${dot.x}, ${dot.y})`}>
+                  <rect x="-15" y="-9" width="30" height="18" rx="6" fill="var(--wks-color-19, #DFF0DE)" stroke="var(--wks-color-4, #176658)" strokeWidth="1.4" />
+                  <text x="0" y="3.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="8.5" fontWeight="700" fill="var(--wks-color-4, #176658)">
+                    {dot.tokenLabel ?? 'ACK'}
+                  </text>
+                </g>
               );
             }
             const fill =
               dot.markerKind === 'error'
-                ? '#7D241D'
+                ? 'var(--wks-color-8, #C0392B)'
                 : dot.markerKind === 'response'
-                  ? '#2F8A43'
-                  : '#F4A27E';
+                  ? 'var(--wks-color-4, #176658)'
+                  : 'var(--wks-color-14, #FFCD8F)';
+            if (dot.tokenLabel) {
+              return (
+                <g key={dot.key} transform={`translate(${dot.x}, ${dot.y})`}>
+                  <rect x="-12" y="-9" width="24" height="18" rx="4" fill={fill} stroke="var(--wks-color-1, #182C2A)" strokeWidth="1.35" />
+                  <text x="0" y="3.5" textAnchor="middle" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="700" fill={dot.markerKind === 'response' || dot.markerKind === 'error' ? '#FFFEF9' : '#182C2A'}>
+                    {dot.tokenLabel}
+                  </text>
+                </g>
+              );
+            }
             return (
-              <circle
-                key={dot.key}
-                cx={dot.x}
-                cy={dot.y}
-                r="4.3"
-                fill={fill}
-                stroke="#1D1B18"
-                strokeWidth="1.35"
-              />
+              <g key={dot.key} transform={`translate(${dot.x}, ${dot.y})`}>
+                <rect x="-6.5" y="-5" width="13" height="10" rx="2.5" fill={fill} stroke="var(--wks-color-1, #182C2A)" strokeWidth="1.3" />
+                <path d="M -5.5 -4 L 0 0.5 L 5.5 -4" fill="none" stroke={dot.markerKind === 'response' || dot.markerKind === 'error' ? '#FFFEF9' : '#182C2A'} strokeWidth="1" />
+              </g>
             );
           })}
         </g>
@@ -465,14 +513,19 @@ export function IsometricScene({
               topPill={n.topPill}
               topPillTone={n.topPillTone}
               personPill={n.personPill}
+              labelPlacement={n.labelPlacement}
+              transportSlots={n.transportSlots}
               active={activeNodeIds.includes(n.id)}
               failed={failedNodeIds.includes(n.id)}
               processing={processingNodeIds.includes(n.id)}
               reducedMotion={reducedMotion}
               utilizationPct={n.utilizationPct}
+              utilizationLabel={n.utilizationLabel}
               onClick={() => {
-                if (n.kind === 'server') { setZoomedSubsystem('server'); onZoomChange?.('server'); }
-                else if (n.kind === 'database') { setZoomedSubsystem('database'); onZoomChange?.('database'); }
+                if (!disableBuiltinZoom) {
+                  if (n.kind === 'server') { setZoomedSubsystem('server'); onZoomChange?.('server'); }
+                  else if (n.kind === 'database') { setZoomedSubsystem('database'); onZoomChange?.('database'); }
+                }
                 onSelectNode?.(n);
               }}
             />
