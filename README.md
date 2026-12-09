@@ -8,29 +8,21 @@ API Universe is an interactive computer science textbook and live API engineerin
 
 ## Visual Tour & Screenshots
 
-### 1. Guided 2.5D Lesson Player (`/`) — *How an API Request Travels*
-The homepage opens directly into the 3-column interactive 2.5D lesson workspace: a collapsible 12-level course tree on the left, the pure-SVG isometric stage + 10-stop timeline in the center, and the step-by-step guide, learning objectives (`0 of 5` → `5 of 5`), and live backend inspector on the right.
+### 1. Unified 120-Lesson Course Tree & Guided 2.5D Player (`/`)
+Every lesson and guided tour shares the complete **12-chapter, 120-lesson course tree** on the left (with all 10 direct lesson links per chapter, `Resume` / `Start lesson 1`, and a pinned `0 / 120` progress bar), the **2.5D isometric stage** in the center, and the **step-by-step guide** on the right.
 
-| Step 1 · Hit Enter (`—`) | Step 2 · Find Address (`20 ms`) |
+| Guided Homepage & 120-Lesson Course Tree (`/`) | Lesson 1 · Diagram-First + Circular Step Timeline (`/modules/introduction-to-apis`) |
 | --- | --- |
-| ![Step 1 Hit Enter](docs/screenshots/repair-step1-1363.png) | ![Step 2 Find Address](docs/screenshots/repair-step2-dns.png) |
+| ![Homepage Course Tree](docs/screenshots/homepage-course-tree.png) | ![Lesson 1 Diagram First](docs/screenshots/lesson1-diagram-first.png) |
 
-| Step 5 · Fetch Data (`135 ms`) | Step 6 · Response (`155 ms`) |
+### 2. Realistic 2.5D Hardware, Networking Reassembly & Responsive Drawer
+| Networking Step 4 · Gap & Reassembly (`/modules/how-the-internet-works`) | Lesson 6 · Direct Entry & TLS Prompt (`/modules/http-vs-https-tls`) |
 | --- | --- |
-| ![Step 5 Fetch Data](docs/screenshots/repair-step5-fetch.png) | ![Step 6 Response](docs/screenshots/repair-step6-response.png) |
+| ![Networking Step 4 Reassembly](docs/screenshots/networking-step4-reassembly.png) | ![Lesson 6 HTTPS and TLS](docs/screenshots/lesson6-https-tls.png) |
 
-| Step 7 · More Files (`275 ms`) | Step 8 · Slow Query (`540 ms`) |
+| Architecture Layers (`/2.5d-world`) | Mobile Course Drawer (`390px`) |
 | --- | --- |
-| ![Step 7 More Files](docs/screenshots/repair-step7-more-files.png) | ![Step 8 Slow Query](docs/screenshots/iso-showcase-slow-query.png) |
-
-| Step 9 · Far Away (`705 ms`) | Step 10 · Recap (`155 ms`) |
-| --- | --- |
-| ![Step 9 Far Away](docs/screenshots/repair-step9-far-away.png) | ![Step 10 Recap](docs/screenshots/repair-step10-recap.png) |
-
-### 2. *Latency & Throughput* + *Microscopic 2.5D API World* + *Mobile (`390px`)*
-| Lesson 2 · Latency & Throughput | Architecture Layers (`/2.5d-world`) | Mobile (`390px`) |
-| --- | --- | --- |
-| ![Latency & Throughput](docs/screenshots/iso-latency-throughput.png) | ![Microscopic 2.5D World](docs/screenshots/api-universe-25d-1440.png) | ![Mobile 390px](docs/screenshots/repair-phone-390.png) |
+| ![Architecture Layers 2.5D](docs/screenshots/architecture-layers-25d.png) | ![Mobile Course Drawer 390px](docs/screenshots/mobile-course-drawer-390.png) |
 
 ---
 
